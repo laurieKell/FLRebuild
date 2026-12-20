@@ -120,7 +120,8 @@ setMethod("rebuild", signature(object = "biodyn"),
                                 length.out = initial)^(1/growthRate)
     rtn@stock <- FLQuant(rep(target_seq, each = dim(rtn)[2]), 
                        dimnames = dimnames(stock(rtn)))
-    rtn <- fwd(rtn, catch = catch(rtn)[,-1] %=% 0.0)
+    # FLRebuild::fwd has no biodyn method; mpb registers that method on FLCore::fwd.
+    rtn <- mpb::fwd(rtn, catch = catch(rtn)[,-1] %=% 0.0)
     
     # Post-process
     if (truncate) {
@@ -196,7 +197,7 @@ setMethod("rebuildTime", signature(object = "biodyn"),
                                 length.out = initial)^(1/growthRate)
     rtn@stock = FLQuant(rep(target_seq, each = dim(rtn)[2]), 
                        dimnames = dimnames(stock(rtn)))
-    rtn = fwd(rtn, catch=catch(rtn)[,-1] %=% 0.0)
+    rtn = mpb::fwd(rtn, catch=catch(rtn)[,-1] %=% 0.0)
     
     # Transform data
     df = as.data.frame(stock(rtn), drop = TRUE)

@@ -13,9 +13,9 @@ paths to Stock Synthesis run directories.}
 \item{maxY}{Multiplier used to set the upper y-limit proxy for triangle data.}
 }
 \value{
-A list with elements `tseries`, `curve`, `refpts`, `triangle`, and
-  `derived`. For list input containing paths, each data.frame includes an
-  identifying column `id`.
+A list with elements `tseries`, `curve`, `refpts`, `triangle`,
+  `derived`, `vulbio`, and `kobe`. For list input containing paths, each
+  data.frame includes an identifying column `id`.
 }
 \description{
 Process Stock Synthesis output to calculate yield and surplus production

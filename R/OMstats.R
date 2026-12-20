@@ -40,10 +40,10 @@ spFn<-function(x){
   rtn$pe=(c(rtn$ssb[-1]-rtn$ssb[-dim(rtn)[1]]+rtn$catch[-dim(rtn)[1]]-
               rtn$sp[-dim(rtn)[1]],NA))/rtn$ssb
   
-  FLQuants(ssb  =transmute(rtn,data.frame(year=year,data=ssb)),
-           catch=transmute(rtn,data.frame(year=year,data=catch)),
-           sp   =transmute(rtn,data.frame(year=year,data=sp)),
-           pe   =transmute(rtn,data.frame(year=year,data=pe)))}
+  FLQuants(ssb  =dplyr::transmute(rtn,data.frame(year=year,data=ssb)),
+           catch=dplyr::transmute(rtn,data.frame(year=year,data=catch)),
+           sp   =dplyr::transmute(rtn,data.frame(year=year,data=sp)),
+           pe   =dplyr::transmute(rtn,data.frame(year=year,data=pe)))}
 
 #' Get priors from FLBRP object
 #' 

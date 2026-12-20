@@ -31,9 +31,9 @@ setMethod("processError", signature(object="FLBRP"),
                           rtn$catch[-dim(rtn)[1]] - 
                           rtn$sp[-dim(rtn)[1]], NA)) / rtn$ssb
             
-            rtn=FLQuants(ssb =as.FLQuant(transmute(rtn,year=year, data=ssb)),
-                        catch=as.FLQuant(transmute(rtn,year=year, data=catch)),
-                        pe   =as.FLQuant(transmute(rtn,year=year, data=pe)),
-                        sp   =as.FLQuant(transmute(rtn,year=year, data=sp)))
+            rtn=FLQuants(ssb =as.FLQuant(dplyr::transmute(rtn,year=year, data=ssb)),
+                        catch=as.FLQuant(dplyr::transmute(rtn,year=year, data=catch)),
+                        pe   =as.FLQuant(dplyr::transmute(rtn,year=year, data=pe)),
+                        sp   =as.FLQuant(dplyr::transmute(rtn,year=year, data=sp)))
             
             return(rtn)})

@@ -20,7 +20,7 @@ A \code{data.frame} with \code{stock}, \code{harvest}, \code{year}
 }
 \description{
 Samples \eqn{(B/B_{MSY},\, F/F_{MSY})} from the fitted log-moments, for
-phase plots with \code{kobe:::kobePhaseMar2}. Deterministic \eqn{F = 0} pins
+phase plots with \code{\link[kobe]{kobePhaseMar2}}. Deterministic \eqn{F = 0} pins
 harvest at 0 and draws biomass only.
 }
 \seealso{

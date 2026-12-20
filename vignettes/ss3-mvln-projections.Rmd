@@ -103,7 +103,7 @@ ggplot(dens, aes(x, density, colour = factor(catch))) +
 Draws from the MVLN in 2070 (`kobeDraws()`), for display only.
 
 ```{r phase, eval=ssExists && hasKobe, fig.height=6, fig.width=6, fig.cap="Kobe phase plot in 2070: MVLN draws for selected catches."}
-kobe:::kobePhaseMar2(
+kobe::kobePhaseMar2(
   kobeDraws(grid[grid$catch %in% tacsFig & grid$year == 2070, ], n = 800, seed = 2070),
   xlab = expression(SSF / SSF[MSY]), ylab = expression(F / F[MSY]))
 ```

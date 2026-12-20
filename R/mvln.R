@@ -822,6 +822,117 @@ kobeProbs <- function(dq, covar, year, transform = c("exact", "current")) {
              yellow = q("yellow"), orange = q("orange"))
 }
 
+#' Assessment-year log-scale Kobe moments from SS3 delta-MVLN
+#'
+#' Builds one row per year with \code{muB}, \code{muF}, \code{sigmaB},
+#' \code{sigmaF} and \code{rhoLog}, using \code{Bratio_<year>} and
+#' \code{F_<year>} from \code{derived_quants} and \code{CoVar}. Years default
+#' to all \code{Bratio_} labels present (TIME era assessment years). Requires
+#' \code{r4ss::SS_output(..., covar = TRUE)}.
+#'
+#' @param ss_out A list returned by \code{\link[r4ss]{SS_output}}.
+#' @param years Optional numeric years; default all \code{Bratio_<year>} years.
+#' @param transform \code{"exact"} or \code{"current"}; see \code{\link{kobeMomentGrid}}.
+#' @param bOffset Added to \code{year} for the biomass label (see \code{\link{kobeMomentGrid}}).
+#' @param catch Catch level label stored on the grid (\code{0} for the fitted assessment).
+#' @return A \code{data.frame} in the same format as \code{\link{kobeMomentGrid}} with
+#'   a single \code{catch} level.
+#' @seealso \code{\link{kobeMVLNCI}}, \code{\link{kobeMomentGrid}}
+#' @export
+kobeMomentsAssessment <- function(ss_out, years = NULL,
+                                  transform = c("exact", "current"),
+                                  bOffset = 0L, catch = 0) {
+
+  transform <- match.arg(transform)
+  dq <- ss_out[["derived_quants"]]
+  covar <- ss_out[["CoVar"]]
+  if (is.null(dq) || !is.data.frame(dq))
+    stop("derived_quants is missing from ss_out", call. = FALSE)
+  if (is.null(covar) || !is.data.frame(covar) || !nrow(covar))
+    stop("CoVar is missing or empty; use r4ss::SS_output(..., covar = TRUE)",
+         call. = FALSE)
+
+  dqcopy <- dq
+  names(dqcopy) <- tolower(names(dqcopy))
+  if (is.null(years)) {
+    brLabs <- grep("^bratio_[0-9]{4}$", dqcopy$label, ignore.case = TRUE, value = TRUE)
+    years <- sort(as.integer(sub("^bratio_", "", brLabs, ignore.case = TRUE)))
+  }
+  years <- sort(as.integer(years))
+  if (!length(years))
+    stop("no Bratio_<year> labels found in derived_quants", call. = FALSE)
+
+  out <- do.call(rbind, lapply(years, function(y) {
+    m <- kobeMoments(dq, covar, y, transform,
+                     labB = sprintf("Bratio_%d", y + bOffset))
+    data.frame(catch = catch, year = y,
+               muB = m$mu[1], muF = m$mu[2],
+               sigmaB = m$sigmaB, sigmaF = m$sigmaF,
+               rhoLog = m$rhoLog, feasible = m$feasible,
+               stringsAsFactors = FALSE)
+  }))
+  rownames(out) <- NULL
+  out
+}
+
+#' MVLN confidence intervals for assessment Kobe ratios
+#'
+#' Delta-method multivariate lognormal intervals for \eqn{B/B_{MSY}} and
+#' \eqn{F/F_{MSY}} by year, for plotting with \code{\link{plotKobeCI}}. Uses
+#' \code{\link{kobeMomentsAssessment}} and \code{\link{kobeMomentCI}} (same
+#' machinery as projection \code{\link{kobeMomentGrid}} but for the fitted
+#' assessment only).
+#'
+#' @param object An \code{SS_output} list, or a character path (vector of paths
+#'   to run directories). Paths are read with \code{covar = TRUE}.
+#' @param years Years to include; default all \code{Bratio_<year>} labels, or
+#'   pass \code{unique(crv$kobe$year)} to match \code{\link{curveSS}}.
+#' @param levels Interval coverage probabilities, e.g. \code{c(0.5, 0.8, 0.95)}.
+#' @param transform \code{"exact"} or \code{"current"}.
+#' @param bOffset Biomass label offset; see \code{\link{kobeMomentGrid}}.
+#' @param method Label for the \code{method} column (for \code{\link{plotKobeCI}}).
+#' @param covar Logical; passed to \code{r4ss::SS_output} for character paths.
+#' @return Long \code{data.frame} from \code{\link{kobeCI}} with columns
+#'   \code{quant}, \code{year}, \code{level}, \code{ratio}, \code{ratioLo},
+#'   \code{ratioHi}, and \code{id} when several paths are supplied.
+#' @examples
+#' \dontrun{
+#' library(FLRebuild)
+#' ci <- kobeMVLNCI("path/to/bsh-natl")
+#' plotKobeCI(ci)
+#' crv <- curveSS("path/to/bsh-natl")
+#' ci <- kobeMVLNCI("path/to/bsh-natl", years = unique(crv$kobe$year))
+#' }
+#' @seealso \code{\link{curveSS}}, \code{\link{kobeProbs}}, \code{\link{kobeCI}}
+#' @export
+kobeMVLNCI <- function(object, years = NULL,
+                        levels = c(0.5, 0.8, 0.95),
+                        transform = c("exact", "current"),
+                        bOffset = 0L, method = "SS3 MVLN", covar = TRUE) {
+
+  transform <- match.arg(transform)
+  if (is.character(object)) {
+    if (length(object) > 1L) {
+      out <- lapply(object, function(p)
+        cbind(id = basename(p),
+              kobeMVLNCI(p, years = years, levels = levels, transform = transform,
+                         bOffset = bOffset, method = method, covar = covar),
+              stringsAsFactors = FALSE))
+      out <- do.call(rbind, out)
+      rownames(out) <- NULL
+      return(out)
+    }
+    if (!requireNamespace("r4ss", quietly = TRUE))
+      stop("package r4ss is required for a path", call. = FALSE)
+    object <- r4ss::SS_output(dir = object, covar = covar,
+                              verbose = FALSE, printstats = FALSE)
+  }
+  grid <- kobeMomentsAssessment(object, years = years, transform = transform,
+                                bOffset = bOffset)
+  grid$run <- "assessment"
+  kobeCI(grid, levels = levels, method = method)
+}
+
 #' Log-scale moments across catch levels and years
 #'
 #' Assembles the bivariate normal moments of \eqn{\log(SSB/SSB_{MSY})} and
@@ -1186,7 +1297,7 @@ kobeMomentCI <- function(grid, quant = c("B", "F"),
 #' Draws from a Kobe moment grid
 #'
 #' Samples \eqn{(B/B_{MSY},\, F/F_{MSY})} from the fitted log-moments, for
-#' phase plots with \code{kobe:::kobePhaseMar2}. Deterministic \eqn{F = 0} pins
+#' phase plots with \code{\link[kobe]{kobePhaseMar2}}. Deterministic \eqn{F = 0} pins
 #' harvest at 0 and draws biomass only.
 #'
 #' @param grid One or more rows of \code{\link{kobeMomentGrid}} /

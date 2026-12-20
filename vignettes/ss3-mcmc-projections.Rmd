@@ -176,7 +176,7 @@ ggplot(dl[is.finite(dl$x) & dl$x > 1e-8, ], aes(x, colour = factor(catch))) +
 ```{r phase, eval=mcExists && hasKobe, fig.height=6, fig.width=6, fig.cap="Kobe phase plot in 2070: posterior draws."}
 ph=kobeSample(kbP[kbP$year == 2070, ], n = 800, seed = 2070)
 ph$run=factor(ph$catch)
-kobe:::kobePhaseMar2(ph[, c("stock", "harvest", "run")],
+kobe::kobePhaseMar2(ph[, c("stock", "harvest", "run")],
                      xlab = expression(SSB / SSB[MSY]), ylab = expression(F / F[MSY]))
 ```
 

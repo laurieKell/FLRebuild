@@ -7,28 +7,124 @@ I #' Build equilibrium and production-curve inputs from SS output
 #'   paths to Stock Synthesis run directories.
 #' @param maxY Multiplier used to set the upper y-limit proxy for triangle data.
 #'
-#' @return A list with elements `tseries`, `curve`, `refpts`, `triangle`, and
-#'   `derived`. For list input containing paths, each data.frame includes an
-#'   identifying column `id`.
+#' @return A list with elements `tseries`, `curve`, `refpts`, `triangle`,
+#'   `derived`, `vulbio`, and `kobe`. For list input containing paths, each
+#'   data.frame includes an identifying column `id`. Element \code{tseries}
+#'   includes \code{b0} (dynamic unfished SSB from
+#'   \code{Dynamic_Bzero$SSB_nofishing}) and \code{spr0} (year-specific unfished
+#'   spawners per recruit from \code{sprseries}). Element \code{vulbio} is
+#'   fleet-specific mid-season selected vulnerable biomass from the SS3 CATCH
+#'   report (\code{vuln_bio}, \code{vuln_num} when present); values are not
+#'   summed across fleets. Columns: \code{fleet}, \code{name}, \code{year},
+#'   \code{seas}, \code{area}, \code{vuln_bio}, \code{vuln_num}. Element
+#'   \code{kobe} is the SS3 Kobe time-series table: \code{year}, \code{stock}
+#'   and \code{harvest} (management ratios from the report, e.g.\ B/B\_MSY and
+#'   F/F\_MSY when \code{Bratio_label} and F-report basis indicate MSY
+#'   denominators), and \code{ssb_b0} (\code{tseries} SSB divided by static
+#'   unfished SSB from \code{derived_quants}
+#'   \code{SSB_unfished} or equivalent virgin reference, not dynamic
+#'   \code{tseries$b0}). Attributes \code{static_b0}, \code{stock_ratio_label},
+#'   and \code{harvest_ratio_label} describe the denominators (for several
+#'   paths, these become columns \code{static_b0}, \code{stock_ratio_label}, and
+#'   \code{harvest_ratio_label} on \code{kobe}, with attribute
+#'   \code{static_b0_by_id} on the combined table). Empty
+#'   \code{vulbio} or \code{kobe} data.frames are returned when the report
+#'   tables are missing. For delta-method intervals on \code{kobe$stock} and
+#'   \code{kobe$harvest}, use \code{\link{kobeMVLNCI}} on the same run
+#'   directory with \code{covar = TRUE} (see Examples in its help page).
+#' @seealso \code{\link{kobeMVLNCI}}, \code{\link{kobeCI}}, \code{\link{plotKobeCI}}
 #' @export
+if (!exists("tryIt", mode = "function", inherits = FALSE)) {
+  tryIt <- function(x) {
+    rtn <- try(x, silent = TRUE)
+    if (inherits(rtn, "try-error"))
+      return(NULL)
+    rtn
+  }
+}
+
+.curveSSKobePromoteAttrs <- function(df) {
+  if (!is.data.frame(df))
+    return(df)
+  if ("static_b0" %in% names(df))
+    return(df)
+  sb0 <- attr(df, "static_b0")
+  if (length(sb0) != 1L || !is.finite(sb0))
+    return(as.data.frame(df))
+  out <- as.data.frame(df)
+  out$static_b0 <- sb0
+  srl <- attr(df, "stock_ratio_label")
+  hrl <- attr(df, "harvest_ratio_label")
+  out$stock_ratio_label <- if (length(srl)) as.character(srl) else NA_character_
+  out$harvest_ratio_label <- if (length(hrl)) as.character(hrl) else NA_character_
+  out
+}
+
+.curveSSKobeRestoreAttrs <- function(df) {
+  if (!is.data.frame(df) || !nrow(df))
+    return(df)
+  meta_cols <- intersect(
+    c("id", "static_b0", "stock_ratio_label", "harvest_ratio_label"), names(df))
+  if ("static_b0" %in% meta_cols && "id" %in% meta_cols) {
+    meta <- unique(df[, meta_cols, drop = FALSE])
+    attr(df, "static_b0_by_id") <- meta
+    if (nrow(meta) == 1L) {
+      if (is.finite(meta$static_b0[1]))
+        attr(df, "static_b0") <- meta$static_b0[1]
+      if (!is.na(meta$stock_ratio_label[1]))
+        attr(df, "stock_ratio_label") <- meta$stock_ratio_label[1]
+      if (!is.na(meta$harvest_ratio_label[1]))
+        attr(df, "harvest_ratio_label") <- meta$harvest_ratio_label[1]
+    }
+  }
+  df
+}
+
+.curveSSBindMultiPaths <- function(path_list, ids, run_one) {
+  runs <- lapply(seq_along(path_list), function(i) {
+    tryCatch(
+      run_one(path_list[[i]], ids[i]),
+      error = function(e) {
+        warning(
+          "curveSS: skipping folder \"", ids[i], "\" (", path_list[[i]], "): ",
+          conditionMessage(e), call. = FALSE)
+        NULL
+      }
+    )
+  })
+  runs <- runs[!vapply(runs, is.null, logical(1))]
+  if (!length(runs))
+    stop("curveSS: all folders failed.", call. = FALSE)
+  parts <- names(runs[[1]])
+  combined <- lapply(parts, function(p) {
+    dfs <- lapply(runs, function(r) r[[p]])
+    dfs <- dfs[!vapply(dfs, is.null, logical(1))]
+    if (!length(dfs))
+      return(runs[[1]][[p]][FALSE, , drop = FALSE])
+    res <- do.call(rbind, dfs)
+    if (identical(p, "kobe"))
+      res <- .curveSSKobeRestoreAttrs(res)
+    res
+  })
+  names(combined) <- parts
+  combined
+}
+
 setMethod("curveSS", signature(object="list"), function(object, maxY = 1.5) {
   # If input is a list of character paths, dispatch per element and bind with ID.
   if (length(object) > 0 && all(vapply(object, function(x) is.character(x) && length(x) == 1, logical(1)))) {
     ids <- names(object)
     if (is.null(ids) || any(ids == "")) ids <- as.character(seq_along(object))
 
-    runs <- lapply(seq_along(object), function(i) {
-      out <- curveSS(object[[i]], maxY = maxY)
-      lapply(out, function(df) {
-        df <- as.data.frame(df)
-        tryIt(cbind(id = ids[i], df, stringsAsFactors = FALSE))
-      })
-    })
-
-    parts <- names(runs[[1]])
-    combined <- lapply(parts, function(p) do.call(rbind, lapply(runs, `[[`, p)))
-    names(combined) <- parts
-    return(combined)
+    return(.curveSSBindMultiPaths(object, ids, function(path, id) {
+      out <- curveSS(path, maxY = maxY)
+      stats::setNames(lapply(names(out), function(nm) {
+        df <- out[[nm]]
+        if (identical(nm, "kobe"))
+          df <- .curveSSKobePromoteAttrs(df)
+        cbind(id = basename(path), as.data.frame(df), stringsAsFactors = FALSE)
+      }), names(out))
+    }))
   }
 
   eqlYield  =object[["equil_yield"]]
@@ -36,7 +132,7 @@ setMethod("curveSS", signature(object="list"), function(object, maxY = 1.5) {
   rfs=c("SSB_unfished","Totbio_unfished","SmryBio_unfished","Recr_unfished","SSB_Btgt","SPR_Btgt","annF_Btgt",  
         "Dead_Catch_Btgt","SSB_SPR", "annF_SPR","Dead_Catch_SPR","SSB_MSY","SPR_MSY","annF_MSY",   
         "Dead_Catch_MSY", "Ret_Catch_MSY","B_MSY/SSB_unfished")
-  dq=object[["derived_quants"]][unique(object$derived_quants$Label)[rfs],]
+  dq <- .curveSSDerivedQuantsSubset(object[["derived_quants"]], rfs)
   
   if (!("Tot_Catch"%in%names(eqlYield))&("Catch"%in%names(eqlYield)))
     names(eqlYield)[names(eqlYield)=="Catch"]="Tot_Catch"
@@ -68,25 +164,37 @@ setMethod("curveSS", signature(object="list"), function(object, maxY = 1.5) {
   
   ts$sp   =c(NA, ts$biomass[-1] - ts$biomass[-nyears] + ts$yield[-nyears])
   eql     =dplyr::transmute(eqlYield, yield=Tot_Catch,ssb=SSB)
+  eql_spline <- .curveSSUniqueEquilCurve(eql$ssb, eql$yield)
   rfs     =dplyr::transmute(subset(eqlYield, Tot_Catch==max(Tot_Catch)), msy=Tot_Catch,bmsy=SSB)[1,]
   maxY    =signif(max(c(ts$yield,eql$yield))*maxY,1)
   triangle=data.frame(x=c(rfs$bmsy, rfs$bmsy, rfs$bmsy*maxY/rfs$msy, rfs$bmsy),
                       y=c(rfs$msy,      maxY,                  maxY, rfs$msy))
   vBiomass=vBio(object)
   
-  prodFun<-splinefun(x=eql$ssb, y =eql$yield, method = "natural")
+  prodFun <- stats::splinefun(eql_spline$ssb, eql_spline$yield, method = "natural")
   
   ts=tryIt(cbind(ts,pf=prodFun(ts$ssb)))
-  #ts=tryIt(cbind((ts,pe=c(with(ts, (ssb[-1]-tail(ssb,-1)-tail(yield,-1)+tail(pf,-1))/tail(ssb,-1)),NA))
-  ts=tryIt(cbind(ts,pe =c(with(ts, log(ssb[-1]/tail(ssb-yield+pf,-1))),NA),
-                    pe2=c(with(ts,     (tail(ssb-yield+pf,-1)-ssb[-1])/tail(ssb-yield+pf,-1)), NA)))
+  pe_den <- utils::tail(ts$ssb - ts$yield + ts$pf, -1)
+  pe_ratio <- ts$ssb[-1] / pe_den
+  pe_val <- rep(NA_real_, length(pe_ratio))
+  ok_pe <- is.finite(pe_ratio) & pe_ratio > 0
+  pe_val[ok_pe] <- log(pe_ratio[ok_pe])
+  pe2_val <- (pe_den - ts$ssb[-1]) / pe_den
+  pe2_val[!is.finite(pe2_val)] <- NA_real_
+  ts=tryIt(cbind(ts, pe = c(pe_val, NA_real_), pe2 = c(pe2_val, NA_real_)))
   
   labs =object$parameters[grep("Rec",object$parameters$Label),2]
   years=as.integer(sub(".*_(\\d{4})$", "\\1", labs))
   ts   =merge(ts,data.frame(year=years,
                       recDevs=object$parameters[grep("Rec",object$parameters$Label),3]))
 
-  return(list(tseries=merge(ts,vBiomass),curve=eql,refpts=rfs,triangle=triangle,derived=dq))
+  ts$b0   <- .curveSSDynB0SS3(object, ts$year)
+  ts$spr0 <- .curveSSDynSpr0SS3(object, ts$year)
+  vulbio  <- .curveSSVulBioSS3(object, ts$year)
+  kobe    <- .curveSSKobeSS3(object, ts)
+
+  return(list(tseries=merge(ts,vBiomass),curve=eql,refpts=rfs,triangle=triangle,derived=dq,
+              vulbio=vulbio,kobe=kobe))
   })
 
 #' Build equilibrium and production-curve inputs from SS output directory
@@ -99,31 +207,283 @@ setMethod("curveSS", signature(object="list"), function(object, maxY = 1.5) {
 #' @param maxY Multiplier used to set the upper y-limit proxy for triangle data.
 #' @param covar Logical; passed to `r4ss::SS_output`.
 #'
-#' @return A list with elements `tseries`, `curve`, `refpts`, `triangle`, and
-#'   `derived`.
+#' @return A list with elements `tseries`, `curve`, `refpts`, `triangle`,
+#'   `derived`, `vulbio`, and `kobe`. See the \code{list} method for details.
 #' @export
 setMethod("curveSS", signature(object = "character"), function(object, maxY = 1.5, covar = FALSE) {
   if (length(object) > 1) {
     ids <- names(object)
     if (is.null(ids) || any(ids == "")) ids <- as.character(seq_along(object))
-
-    runs <- lapply(seq_along(object), function(i) {
-      out <- curveSS(object[[i]], maxY = maxY, covar = covar)
-      lapply(out, function(df) {
-        df <- as.data.frame(df)
-        tryIt(cbind(id = object[i], df, stringsAsFactors = FALSE))
-      })
-    })
-
-    parts <- names(runs[[1]])
-    combined <- lapply(parts, function(p) do.call(rbind, lapply(runs, `[[`, p)))
-    names(combined) <- parts
-    return(combined)
+    paths <- as.list(object)
+    return(.curveSSBindMultiPaths(paths, ids, function(path, id) {
+      out <- curveSS(path, maxY = maxY, covar = covar)
+      stats::setNames(lapply(names(out), function(nm) {
+        df <- out[[nm]]
+        if (identical(nm, "kobe"))
+          df <- .curveSSKobePromoteAttrs(df)
+        cbind(id = basename(path), as.data.frame(df), stringsAsFactors = FALSE)
+      }), names(out))
+    }))
   }
 
   ss_rep <- r4ss::SS_output(dir = object, covar = covar, verbose = FALSE, printstats = FALSE)
   curveSS(ss_rep, maxY = maxY)
 })
+
+.curveSSDerivedQuantsSubset <- function(dq, labels) {
+  if (is.null(dq) || !is.data.frame(dq) || !"Label" %in% names(dq))
+    return(dq)
+  hit <- match(labels, dq$Label)
+  dq[hit[!is.na(hit)], , drop = FALSE]
+}
+
+.curveSSUniqueEquilCurve <- function(ssb, yield) {
+  ssb <- as.numeric(ssb)
+  yield <- as.numeric(yield)
+  ok <- is.finite(ssb) & is.finite(yield)
+  ssb <- ssb[ok]
+  yield <- yield[ok]
+  if (!length(ssb))
+    return(data.frame(ssb = numeric(0), yield = numeric(0)))
+  ord <- order(ssb)
+  ssb <- ssb[ord]
+  yield <- yield[ord]
+  keep <- !duplicated(ssb)
+  data.frame(ssb = ssb[keep], yield = yield[keep])
+}
+
+.curveSSSS3YearCol <- function(df) {
+  if (is.null(df) || !is.data.frame(df))
+    return(NULL)
+  if ("Yr" %in% names(df))
+    "Yr"
+  else if ("year" %in% names(df))
+    "year"
+  else
+    NULL
+}
+
+.curveSSSS3TimeRows <- function(df) {
+  if (is.null(df) || !is.data.frame(df))
+    return(df)
+  if ("Era" %in% names(df))
+    df <- df[!df$Era %in% c("VIRG", "FORE"), , drop = FALSE]
+  df
+}
+
+.curveSSVulBioEmpty <- function() {
+  data.frame(
+    fleet = integer(0), name = character(0), year = integer(0),
+    seas = integer(0), area = integer(0),
+    vuln_bio = numeric(0), vuln_num = numeric(0),
+    stringsAsFactors = FALSE)
+}
+
+.curveSSVulBioSS3 <- function(object, years) {
+  ct <- object[["catch"]]
+  if (is.null(ct) || !is.data.frame(ct) || !nrow(ct) || !"vuln_bio" %in% names(ct))
+    return(.curveSSVulBioEmpty())
+  ct <- .curveSSSS3TimeRows(ct)
+  yr_col <- .curveSSSS3YearCol(ct)
+  if (is.null(yr_col))
+    return(.curveSSVulBioEmpty())
+  yr <- suppressWarnings(as.integer(ct[[yr_col]]))
+  yrs <- suppressWarnings(as.integer(years))
+  keep <- if (length(yrs)) !is.na(yr) & yr %in% yrs else !is.na(yr)
+  if (!any(keep))
+    return(.curveSSVulBioEmpty())
+  data.frame(
+    fleet = if ("Fleet" %in% names(ct)) as.integer(ct$Fleet[keep]) else NA_integer_,
+    name = if ("Fleet_Name" %in% names(ct)) as.character(ct$Fleet_Name[keep])
+      else if ("Fleet" %in% names(ct)) as.character(ct$Fleet[keep]) else character(sum(keep)),
+    year = yr[keep],
+    seas = if ("Seas" %in% names(ct)) as.integer(ct$Seas[keep]) else NA_integer_,
+    area = if ("Area" %in% names(ct)) as.integer(ct$Area[keep]) else NA_integer_,
+    vuln_bio = as.numeric(ct$vuln_bio[keep]),
+    vuln_num = if ("vuln_num" %in% names(ct)) as.numeric(ct$vuln_num[keep])
+      else rep(NA_real_, sum(keep)),
+    stringsAsFactors = FALSE)
+}
+
+.curveSSStaticB0SS3 <- function(object) {
+  dq <- object[["derived_quants"]]
+  if (!is.null(dq) && is.data.frame(dq) && "Label" %in% names(dq)) {
+    for (lab in c("SSB_unfished", "SSB_Virgin")) {
+      hit <- dq[dq$Label == lab, , drop = FALSE]
+      if (nrow(hit)) {
+        val <- suppressWarnings(as.numeric(hit$Value[1]))
+        if (is.finite(val))
+          return(val)
+      }
+    }
+  }
+  spr <- object[["sprseries"]]
+  if (!is.null(spr) && is.data.frame(spr) && "SSBzero" %in% names(spr)) {
+    if ("Era" %in% names(spr)) {
+      virg <- spr[spr$Era == "VIRG", , drop = FALSE]
+      if (nrow(virg)) {
+        val <- suppressWarnings(as.numeric(virg$SSBzero[1]))
+        if (is.finite(val))
+          return(val)
+      }
+    }
+    val <- suppressWarnings(as.numeric(spr$SSBzero[1]))
+    if (is.finite(val))
+      return(val)
+  }
+  ts <- object[["timeseries"]]
+  if (!is.null(ts) && is.data.frame(ts) && "SpawnBio" %in% names(ts) && "Era" %in% names(ts)) {
+    virg <- ts[ts$Era == "VIRG", , drop = FALSE]
+    if (nrow(virg)) {
+      val <- suppressWarnings(as.numeric(virg$SpawnBio[1]))
+      if (is.finite(val))
+        return(val)
+    }
+  }
+  NA_real_
+}
+
+.curveSSKobeEmpty <- function() {
+  data.frame(
+    year = integer(0), stock = numeric(0), harvest = numeric(0),
+    ssb_b0 = numeric(0), static_b0 = numeric(0),
+    stock_ratio_label = character(0), harvest_ratio_label = character(0),
+    stringsAsFactors = FALSE)
+}
+
+.curveSSKobeSS3 <- function(object, ts) {
+  kb <- object[["Kobe"]]
+  if (is.null(kb) || !is.data.frame(kb) || !nrow(kb))
+    return(.curveSSKobeEmpty())
+  kb <- .curveSSSS3TimeRows(kb)
+  yr_col <- .curveSSSS3YearCol(kb)
+  if (is.null(yr_col))
+    return(.curveSSKobeEmpty())
+  b_col <- grep("^B[.](B|b)", names(kb), value = TRUE)
+  if (!length(b_col)) b_col <- grep("^B[.]", names(kb), value = TRUE)
+  f_col <- grep("^F[.](F|f)", names(kb), value = TRUE)
+  if (!length(f_col)) f_col <- grep("^F[.]", names(kb), value = TRUE)
+  if (!length(b_col) || !length(f_col))
+    return(.curveSSKobeEmpty())
+  yrs <- suppressWarnings(as.integer(ts$year))
+  yr <- suppressWarnings(as.integer(kb[[yr_col]]))
+  keep <- !is.na(yr) & yr %in% yrs
+  if (!any(keep))
+    return(.curveSSKobeEmpty())
+  out <- data.frame(
+    year = yr[keep],
+    stock = as.numeric(kb[[b_col[1]]][keep]),
+    harvest = as.numeric(kb[[f_col[1]]][keep]),
+    stringsAsFactors = FALSE)
+  ssb_yr <- as.numeric(ts$ssb)[match(out$year, as.integer(ts$year))]
+  static_b0 <- .curveSSStaticB0SS3(object)
+  out$ssb_b0 <- if (is.finite(static_b0) && static_b0 > 0)
+    ssb_yr / static_b0
+  else
+    rep(NA_real_, nrow(out))
+  attr(out, "static_b0") <- static_b0
+  attr(out, "stock_ratio_label") <- object[["Bratio_label"]]
+  attr(out, "harvest_ratio_label") <- {
+    ml <- object[["managementratiolabels"]]
+    if (is.data.frame(ml) && nrow(ml)) {
+      hit <- ml[grep("F_report", ml$Ratio, ignore.case = TRUE), , drop = FALSE]
+      if (nrow(hit))
+        as.character(hit$Label[1])
+      else
+        NULL
+    } else {
+      NULL
+    }
+  }
+  out
+}
+
+.curveSSR0SS3 <- function(object) {
+  spr <- object[["sprseries"]]
+  r0 <- if (!is.null(spr))
+    suppressWarnings(as.numeric(attr(spr, "uses_R0")))
+  else
+    NA_real_
+  if (length(r0) && is.finite(r0[1]))
+    return(r0[1])
+  dq <- object[["derived_quants"]]
+  if (is.null(dq) || !is.data.frame(dq) || !"Label" %in% names(dq))
+    return(NA_real_)
+  for (lab in c("Recr_unfished", "Recr_Virgin")) {
+    hit <- dq[dq$Label == lab, , drop = FALSE]
+    if (nrow(hit)) {
+      val <- suppressWarnings(as.numeric(hit$Value[1]))
+      if (is.finite(val))
+        return(val)
+    }
+  }
+  NA_real_
+}
+
+.curveSSDynB0SS3 <- function(object, years) {
+  dz <- object[["Dynamic_Bzero"]]
+  if (is.null(dz) || !is.data.frame(dz) || !"SSB_nofishing" %in% names(dz))
+    return(rep(NA_real_, length(years)))
+  yr_col <- .curveSSSS3YearCol(dz)
+  if (is.null(yr_col))
+    return(rep(NA_real_, length(years)))
+  dz <- .curveSSSS3TimeRows(dz)
+  if (!nrow(dz))
+    return(rep(NA_real_, length(years)))
+  v <- stats::setNames(as.numeric(dz$SSB_nofishing),
+                       as.integer(dz[[yr_col]]))
+  .curveSSAlign(v, years)
+}
+
+.curveSSDynSpr0SS3 <- function(object, years) {
+  spr <- object[["sprseries"]]
+  if (is.null(spr) || !is.data.frame(spr))
+    return(rep(NA_real_, length(years)))
+  yr_col <- .curveSSSS3YearCol(spr)
+  if (is.null(yr_col))
+    return(rep(NA_real_, length(years)))
+  spr <- .curveSSSS3TimeRows(spr)
+  if (!nrow(spr))
+    return(rep(NA_real_, length(years)))
+
+  r0 <- .curveSSR0SS3(object)
+  spr0 <- rep(NA_real_, nrow(spr))
+  if (is.finite(r0) && "SSBzero" %in% names(spr)) {
+    spr0 <- as.numeric(spr$SSBzero) / r0
+  } else {
+    ssbfr <- spr[["SSBfished/R"]]
+    spr_col <- spr[["SPR"]]
+    if (!is.null(ssbfr) && !is.null(spr_col))
+      spr0 <- as.numeric(ssbfr) / as.numeric(spr_col)
+  }
+  v <- stats::setNames(spr0, as.integer(spr[[yr_col]]))
+  .curveSSAlign(v, years)
+}
+
+.curveSSDynamicB0 <- function(stock, brp, years) {
+  for (obj in list(stock, brp)) {
+    v <- .curveSSAttrB0(obj)
+    if (!is.null(v)) {
+      aligned <- .curveSSAlign(v, years)
+      if (any(is.finite(aligned)))
+        return(aligned)
+    }
+  }
+  sr <- .curveSSSR(stock, brp)
+  v <- .curveSSParV(sr)
+  if (!is.null(v)) {
+    aligned <- .curveSSAlign(v, years)
+    if (any(is.finite(aligned)))
+      return(aligned)
+  }
+  v <- .curveSSB0dyn(stock, sr)
+  if (!is.null(v)) {
+    aligned <- .curveSSAlign(v, years)
+    if (any(is.finite(aligned)))
+      return(aligned)
+  }
+  rep(NA_real_, length(years))
+}
 
 # First unit / season / area / iter of an FLQuant, as a year-named vector.
 # Ages are summed only when the slice is still disaggregated.
@@ -391,7 +751,8 @@ setMethod("curveSS", signature(object = "character"), function(object, maxY = 1.
 #'   \item{\code{tseries}}{Data frame aligned by \code{year}: \code{biomass}
 #'     (total stock biomass, or SSB if that is missing), \code{ssb},
 #'     \code{yield} (catch, or landings if catch is missing), \code{sp},
-#'     \code{pf}, \code{pe}, \code{pe2}, \code{SPR0} (\code{spr0Yr}),
+#'     \code{pf}, \code{pe}, \code{pe2}, \code{b0} (dynamic virgin SSB when
+#'     available), \code{spr0} (\code{spr0Yr}), \code{SPR0} (\code{spr0Yr}),
 #'     \code{B0}, \code{recDevs} (stored recruitment residuals on the stock
 #'     or the BRP, otherwise \code{NA}).}
 #'   \item{\code{curve}}{Equilibrium schedule along \code{fbar(brp)}, columns
@@ -489,6 +850,8 @@ setMethod("curveSS", signature(object = "FLStock"),
             ts$pe2 <- c(with(ts, (utils::tail(ssb - yield + pf, -1) - ssb[-1]) /
                                utils::tail(ssb - yield + pf, -1)), NA_real_)
 
+            ts$b0 <- .curveSSDynamicB0(object, brp, years)
+            ts$spr0 <- spr_v
             ts$SPR0 <- spr_v
             ts$B0 <- .curveSSB0(object, brp, years)
             ts$recDevs <- .curveSSRecDevs(object, brp, years)

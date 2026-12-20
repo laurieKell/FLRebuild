@@ -15,8 +15,8 @@ directories.}
 \item{covar}{Logical; passed to `r4ss::SS_output`.}
 }
 \value{
-A list with elements `tseries`, `curve`, `refpts`, `triangle`, and
-  `derived`.
+A list with elements `tseries`, `curve`, `refpts`, `triangle`,
+  `derived`, `vulbio`, and `kobe`. See the \code{list} method for details.
 }
 \description{
 Read Stock Synthesis output from a directory and return the same structure as

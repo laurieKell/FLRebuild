@@ -46,7 +46,7 @@ rebuildTimeFn <- function(object, nYrs = 50, minVal = 0.05) {
   
   y@stock[]=refpts(y)["bmsy"]*minVal
   
-  z=fwd(y,catch=catch(y)[,-1]%=%0)
+  z=mpb::fwd(y,catch=catch(y)[,-1]%=%0)
   
   df=as.data.frame(stock(z)%/%refpts(y)["bmsy"],drop=T)[-1,]
   df=subset(transmute(df,initial=data,T_recover=subset(df,data>1)[1,"year"]-year),initial<=1)
@@ -224,7 +224,7 @@ setMethod("rebuildTime", signature(object="biodyn"),
             # Create stock projection
             target_seq=c(target)*seq(minVal^growthRate, maxVal^growthRate, length.out=nInitial)^(1/growthRate)
             rtn@stock=FLQuant(rep(target_seq, each=dim(rtn)[2]), dimnames=dimnames(stock(rtn)))
-            rtn=fwd(rtn, catch=catch(rtn)[,-1]%=%0.0)
+            rtn=mpb::fwd(rtn, catch=catch(rtn)[,-1]%=%0.0)
             
             # Transform data
             dat=as.data.frame(stock(rtn), drop=TRUE)
@@ -258,7 +258,7 @@ setMethod("rebuild", signature(object="numeric"),
     target = c(refpts(object)["bmsy", 1])
     object = propagate(object, niters)
     object@stock = object@stock %*% FLQuant(rep(seq(0, 1, length.out = niters), each = nyrs), dimnames = dimnames(stock(object)))
-    object = fwd(object, harvest = stock(object)[, -1] %=% 0)
+    object = mpb::fwd(object, harvest = stock(object)[, -1] %=% 0)
     dat = cbind(target = target, as.data.frame(stock(object), drop = TRUE))
     
     # Use data.table for fast grouping and min search

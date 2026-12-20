@@ -30,9 +30,13 @@
 #'
 #' @export
 leslieFn<-function(x,fbar=FLQuant(c(refpts(x)["msy","harvest"]))){
-  
-  L=FLife::leslie(x,fbar=fbar)[drop=TRUE]
-  
+  # FLCore generic is leslie(object, fec, ...). With fec missing, FLBRP's
+  # method runs; it must call FLCore:::.leslie (see FLBRP methods.R).
+  L=leslie(x, fbar=fbar)
+  if (is.array(L) && !is.null(dim(L)) && length(dim(L)) == 3L)
+    L=L[,, 1]
+  L=as.matrix(L)
+
   eigvals=eigen(L)$values
   
   egnMod=Mod(eigvals)
@@ -43,7 +47,7 @@ leslieFn<-function(x,fbar=FLQuant(c(refpts(x)["msy","harvest"]))){
   else 
     dampingRatio=NA
   
-  r=log(lambda(L))
+  r=log(popbio::lambda(L))
   
   
   fecundity=L[1, ]
