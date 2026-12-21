@@ -14,10 +14,40 @@ paths to Stock Synthesis run directories.}
 }
 \value{
 A list with elements `tseries`, `curve`, `refpts`, `triangle`,
-  `derived`, `vulbio`, and `kobe`. For list input containing paths, each
-  data.frame includes an identifying column `id`.
+`derived`, `vulbio`, and `kobe`. For list input containing paths, each
+data.frame includes an identifying column `id`. Element \code{tseries}
+includes \code{b0} (dynamic unfished SSB from
+\code{Dynamic_Bzero$SSB_nofishing}) and \code{spr0} (year-specific unfished
+spawners per recruit from \code{sprseries}). Element \code{vulbio} is
+fleet-specific mid-season selected vulnerable biomass from the SS3 CATCH
+report (\code{vuln_bio}, \code{vuln_num} when present); values are not
+summed across fleets. Columns: \code{fleet}, \code{name}, \code{year},
+\code{seas}, \code{area}, \code{vuln_bio}, \code{vuln_num}. Surplus
+production and process error on \code{tseries} describe the transition
+from year \eqn{t} to \eqn{t+1} and are stored on year \eqn{t}:
+\code{sp} is \eqn{B_{t+1}-B_t+C_t}, and \code{pe} is
+\eqn{\log(S_{t+1}/(S_t-C_t+P_t))}. The last year of those columns is
+\code{NA}.
+Element \code{kobe} is the SS3 Kobe time-series table: \code{year}, \code{stock}
+and \code{harvest} (management ratios from the report, e.g.\ B/B\_MSY and
+F/F\_MSY when \code{Bratio_label} and F-report basis indicate MSY
+denominators), and \code{ssb_b0} (\code{tseries} SSB divided by static
+unfished SSB from \code{derived_quants}
+\code{SSB_unfished} or equivalent virgin reference, not dynamic
+\code{tseries$b0}). Attributes \code{static_b0}, \code{stock_ratio_label},
+and \code{harvest_ratio_label} describe the denominators (for several
+paths, these become columns \code{static_b0}, \code{stock_ratio_label}, and
+\code{harvest_ratio_label} on \code{kobe}, with attribute
+\code{static_b0_by_id} on the combined table). Empty
+\code{vulbio} or \code{kobe} data.frames are returned when the report
+tables are missing. For delta-method intervals on \code{kobe$stock} and
+\code{kobe$harvest}, use \code{\link{kobeMVLNCI}} on the same run
+directory with \code{covar = TRUE} (see Examples in its help page).
 }
 \description{
 Process Stock Synthesis output to calculate yield and surplus production
 series for equilibrium-curve plotting.
+}
+\seealso{
+\code{\link{kobeMVLNCI}}, \code{\link{kobeCI}}, \code{\link{plotKobeCI}}
 }

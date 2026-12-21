@@ -7,9 +7,12 @@
 curveSS(object, ...)
 }
 \arguments{
-\item{object}{A Stock Synthesis output object.}
+\item{object}{A Stock Synthesis output object, or an \code{FLStock}
+passed with an \code{FLBRP} as the next argument
+(\code{curveSS(stock, brp)}).}
 
-\item{...}{Additional arguments passed to methods.}
+\item{...}{Additional arguments passed to methods. For an \code{FLStock},
+the equilibrium object is an \code{FLBRP} (\code{brp}).}
 }
 \value{
 Method-specific equilibrium/production-curve output.

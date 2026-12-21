@@ -73,23 +73,24 @@ equilibrium B0, not a dynamic trajectory. Year-specific unfished SPR is
 always \code{spr0Yr(stock)} (\code{SPR0}), including in the scalar-B0 case.
 
 \code{sp}, \code{pf}, \code{pe} and \code{pe2} use the same definitions as
-the \code{SS_output} method, including its indexing. With \eqn{n} years:
+the \code{SS_output} method, including its indexing. Interval quantities
+are stored on year \eqn{t}, the start of the transition to \eqn{t+1}.
+With \eqn{n} years, year \eqn{n} is \code{NA}:
 \describe{
-  \item{\code{sp}}{\code{c(NA, biomass[-1] - biomass[-n] + yield[-n])},
-    i.e. \eqn{B_t - B_{t-1} + C_{t-1}} on years \eqn{2..n}, from total
-    biomass when \code{stock()} is finite and from SSB otherwise.}
+  \item{\code{sp}}{\eqn{B_{t+1} - B_t + C_t} on years \eqn{1..n-1}, from
+    total biomass when \code{stock()} is finite and from SSB otherwise.}
   \item{\code{pf}}{Natural spline of the equilibrium \code{(ssb, yield)}
-    curve, evaluated at observed SSB.}
-  \item{\code{pe}, \code{pe2}}{\code{tail(x, -1)} drops the first element,
-    so both the numerator and the denominator use years \eqn{2..n}, and
-    year \eqn{n} is \code{NA}:
-    \preformatted{den <- ssb - yield + pf
-pe  <- c(log(ssb[-1] / tail(den, -1)), NA)
-pe2 <- c((tail(den, -1) - ssb[-1]) / tail(den, -1), NA)}
-    This is not the one-year lag
-    \eqn{\log(S_{t+1} / (S_t - C_t + P_t))}. The shared index keeps an
-    FLStock series comparable, year by year, with \code{curveSS} on
-    \code{SS_output}.}
+    curve, evaluated at observed SSB in year \eqn{t}.}
+  \item{\code{pe}, \code{pe2}}{The denominator uses biomass, catch and
+    production at \eqn{t}, and the outcome is SSB at \eqn{t+1}:
+    \preformatted{den <- (ssb - yield + pf)[seq_len(n - 1)]
+pe  <- c(log(ssb[-1] / den), NA)
+pe2 <- c((den - ssb[-1]) / den, NA)}
+    \code{pe} is the one-year lag
+    \eqn{\log(S_{t+1} / (S_t - C_t + P_t))}, the same placement as
+    \code{\link{pe}} with \code{location = "after"} and
+    \code{scale = "log"}. The shared index keeps an FLStock series
+    comparable, year by year, with \code{curveSS} on \code{SS_output}.}
 }
 }
 \examples{

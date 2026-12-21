@@ -55,14 +55,19 @@ setMethod("refptsSummary", signature(object = "character"), function(object, ...
 })
 
 #' @rdname surplusError
+#' @param timing Year label for \code{sp} and \code{pe}: \code{"start"}
+#'   (default) or \code{"end"}. See \code{\link{peIntervalSp}}.
 #' @details For SS3, \eqn{B} is \code{Bio_all}, \eqn{S} is SSB and \eqn{P} the
 #'   equilibrium yield curve from \code{\link{curveSS}}. For JABBA, \eqn{B = S}
 #'   is total biomass and \eqn{P} the fitted Pella-Tomlinson curve
-#'   (\code{pfunc}).
+#'   (\code{pfunc}). Realised SP is always \eqn{B_{t+1}-B_t+C_t}; only the
+#'   year index of \code{sp} and \code{pe} follows \code{timing}.
 #' @export
-setMethod("surplusError", signature(object = "list"), function(object, ...) {
+setMethod("surplusError", signature(object = "list"),
+          function(object, timing = c("start", "end"), ...) {
+  timing <- .peMatchTiming(timing)
   type <- .fitType(object)
-  if (is.na(type)) return(.byScenario(object, surplusError, ...))
+  if (is.na(type)) return(.byScenario(object, surplusError, timing = timing, ...))
   if (type == "ss3") {
     cs <- curveSS(object)
     ts <- cs$tseries[order(cs$tseries$year), ]
@@ -76,8 +81,14 @@ setMethod("surplusError", signature(object = "list"), function(object, ...) {
                      pf = stats::splinefun(object$pfunc$SB_i, object$pfunc$SP, method = "natural")(b),
                      bmsy = object$refpts$bmsy[1], msy = object$pfunc$MSY[1])
   }
-  d$sp <- c(d$biomass[-1], NA) - d$biomass + d$catch
+  # SP and PE are computed on the start year (pf at B_t), then optionally
+  # relabelled so year t+1 carries the same residual.
+  d$sp <- peIntervalSp(d$biomass, d$catch, timing = "start", pad = TRUE)
   d$x  <- d$stock / d$bmsy
   d$pe <- (d$sp - d$pf) / d$msy
-  d
+  if (identical(timing, "end")) {
+    d$sp <- peRelabelTiming(d$sp, "end")
+    d$pe <- peRelabelTiming(d$pe, "end")
+  }
+  .peTagTiming(d, timing)
 })

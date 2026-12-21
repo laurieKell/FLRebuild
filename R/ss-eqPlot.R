@@ -1,39 +1,3 @@
-I #' Build equilibrium and production-curve inputs from SS output
-#'
-#' Process Stock Synthesis output to calculate yield and surplus production
-#' series for equilibrium-curve plotting.
-#'
-#' @param object A list returned by `r4ss::SS_output()`, or a list of character
-#'   paths to Stock Synthesis run directories.
-#' @param maxY Multiplier used to set the upper y-limit proxy for triangle data.
-#'
-#' @return A list with elements `tseries`, `curve`, `refpts`, `triangle`,
-#'   `derived`, `vulbio`, and `kobe`. For list input containing paths, each
-#'   data.frame includes an identifying column `id`. Element \code{tseries}
-#'   includes \code{b0} (dynamic unfished SSB from
-#'   \code{Dynamic_Bzero$SSB_nofishing}) and \code{spr0} (year-specific unfished
-#'   spawners per recruit from \code{sprseries}). Element \code{vulbio} is
-#'   fleet-specific mid-season selected vulnerable biomass from the SS3 CATCH
-#'   report (\code{vuln_bio}, \code{vuln_num} when present); values are not
-#'   summed across fleets. Columns: \code{fleet}, \code{name}, \code{year},
-#'   \code{seas}, \code{area}, \code{vuln_bio}, \code{vuln_num}. Element
-#'   \code{kobe} is the SS3 Kobe time-series table: \code{year}, \code{stock}
-#'   and \code{harvest} (management ratios from the report, e.g.\ B/B\_MSY and
-#'   F/F\_MSY when \code{Bratio_label} and F-report basis indicate MSY
-#'   denominators), and \code{ssb_b0} (\code{tseries} SSB divided by static
-#'   unfished SSB from \code{derived_quants}
-#'   \code{SSB_unfished} or equivalent virgin reference, not dynamic
-#'   \code{tseries$b0}). Attributes \code{static_b0}, \code{stock_ratio_label},
-#'   and \code{harvest_ratio_label} describe the denominators (for several
-#'   paths, these become columns \code{static_b0}, \code{stock_ratio_label}, and
-#'   \code{harvest_ratio_label} on \code{kobe}, with attribute
-#'   \code{static_b0_by_id} on the combined table). Empty
-#'   \code{vulbio} or \code{kobe} data.frames are returned when the report
-#'   tables are missing. For delta-method intervals on \code{kobe$stock} and
-#'   \code{kobe$harvest}, use \code{\link{kobeMVLNCI}} on the same run
-#'   directory with \code{covar = TRUE} (see Examples in its help page).
-#' @seealso \code{\link{kobeMVLNCI}}, \code{\link{kobeCI}}, \code{\link{plotKobeCI}}
-#' @export
 if (!exists("tryIt", mode = "function", inherits = FALSE)) {
   tryIt <- function(x) {
     rtn <- try(x, silent = TRUE)
@@ -41,6 +5,38 @@ if (!exists("tryIt", mode = "function", inherits = FALSE)) {
       return(NULL)
     rtn
   }
+}
+
+# Interval quantities use B_t, C_t, P_t for the transition to t+1.
+# Default timing is start-of-interval (NA on the last year); timing = "end"
+# stores the same values on year t+1 (NA on the first year).
+.curveSSIntervalSp <- function(biomass, yield, timing = c("start", "end")) {
+  peIntervalSp(biomass, yield, timing = timing, pad = TRUE)
+}
+
+.curveSSIntervalPe <- function(ssb, yield, pf, timing = c("start", "end")) {
+  timing <- .peMatchTiming(timing)
+  n <- length(ssb)
+  pe <- rep(NA_real_, n)
+  pe2 <- rep(NA_real_, n)
+  if (n > 1L) {
+    den <- (ssb - yield + pf)[seq_len(n - 1L)]
+    nxt <- ssb[-1L]
+    ratio <- nxt / den
+    ok <- is.finite(ratio) & ratio > 0
+    pe_i <- rep(NA_real_, n - 1L)
+    pe_i[ok] <- log(ratio[ok])
+    pe2_i <- (den - nxt) / den
+    pe2_i[!is.finite(pe2_i)] <- NA_real_
+    if (identical(timing, "start")) {
+      pe[seq_len(n - 1L)] <- pe_i
+      pe2[seq_len(n - 1L)] <- pe2_i
+    } else {
+      pe[seq.int(2L, n)] <- pe_i
+      pe2[seq.int(2L, n)] <- pe2_i
+    }
+  }
+  list(pe = pe, pe2 = pe2)
 }
 
 .curveSSKobePromoteAttrs <- function(df) {
@@ -110,14 +106,61 @@ if (!exists("tryIt", mode = "function", inherits = FALSE)) {
   combined
 }
 
-setMethod("curveSS", signature(object="list"), function(object, maxY = 1.5) {
+#' Build equilibrium and production-curve inputs from SS output
+#'
+#' Process Stock Synthesis output to calculate yield and surplus production
+#' series for equilibrium-curve plotting.
+#'
+#' @param object A list returned by `r4ss::SS_output()`, or a list of character
+#'   paths to Stock Synthesis run directories.
+#' @param maxY Multiplier used to set the upper y-limit proxy for triangle data.
+#' @param timing Year label for \code{sp}, \code{pe} and \code{pe2}:
+#'   \code{"start"} (default) or \code{"end"}. See \code{\link{peIntervalSp}}.
+#'
+#' @return A list with elements `tseries`, `curve`, `refpts`, `triangle`,
+#'   `derived`, `vulbio`, and `kobe`. For list input containing paths, each
+#'   data.frame includes an identifying column `id`. Element \code{tseries}
+#'   includes \code{b0} (dynamic unfished SSB from
+#'   \code{Dynamic_Bzero$SSB_nofishing}) and \code{spr0} (year-specific unfished
+#'   spawners per recruit from \code{sprseries}). Element \code{vulbio} is
+#'   fleet-specific mid-season selected vulnerable biomass from the SS3 CATCH
+#'   report (\code{vuln_bio}, \code{vuln_num} when present); values are not
+#'   summed across fleets. Columns: \code{fleet}, \code{name}, \code{year},
+#'   \code{seas}, \code{area}, \code{vuln_bio}, \code{vuln_num}. Surplus
+#'   production and process error on \code{tseries} describe the transition
+#'   from year \eqn{t} to \eqn{t+1}. By default (\code{timing = "start"}) they
+#'   are stored on year \eqn{t} with the last year \code{NA}; with
+#'   \code{timing = "end"} the same values sit on year \eqn{t+1} (first year
+#'   \code{NA}). \code{sp} is \eqn{B_{t+1}-B_t+C_t}, and \code{pe} is
+#'   \eqn{\log(S_{t+1}/(S_t-C_t+P_t))}. See \code{\link{peIntervalSp}}.
+#'   Element \code{kobe} is the SS3 Kobe time-series table: \code{year}, \code{stock}
+#'   and \code{harvest} (management ratios from the report, e.g.\ B/B\_MSY and
+#'   F/F\_MSY when \code{Bratio_label} and F-report basis indicate MSY
+#'   denominators), and \code{ssb_b0} (\code{tseries} SSB divided by static
+#'   unfished SSB from \code{derived_quants}
+#'   \code{SSB_unfished} or equivalent virgin reference, not dynamic
+#'   \code{tseries$b0}). Attributes \code{static_b0}, \code{stock_ratio_label},
+#'   and \code{harvest_ratio_label} describe the denominators (for several
+#'   paths, these become columns \code{static_b0}, \code{stock_ratio_label}, and
+#'   \code{harvest_ratio_label} on \code{kobe}, with attribute
+#'   \code{static_b0_by_id} on the combined table). Empty
+#'   \code{vulbio} or \code{kobe} data.frames are returned when the report
+#'   tables are missing. For delta-method intervals on \code{kobe$stock} and
+#'   \code{kobe$harvest}, use \code{\link{kobeMVLNCI}} on the same run
+#'   directory with \code{covar = TRUE} (see Examples in its help page).
+#' @seealso \code{\link{kobeMVLNCI}}, \code{\link{kobeCI}}, \code{\link{plotKobeCI}},
+#'   \code{\link{peIntervalSp}}
+#' @export
+setMethod("curveSS", signature(object="list"),
+          function(object, maxY = 1.5, timing = c("start", "end")) {
+  timing <- .peMatchTiming(timing)
   # If input is a list of character paths, dispatch per element and bind with ID.
   if (length(object) > 0 && all(vapply(object, function(x) is.character(x) && length(x) == 1, logical(1)))) {
     ids <- names(object)
     if (is.null(ids) || any(ids == "")) ids <- as.character(seq_along(object))
 
     return(.curveSSBindMultiPaths(object, ids, function(path, id) {
-      out <- curveSS(path, maxY = maxY)
+      out <- curveSS(path, maxY = maxY, timing = timing)
       stats::setNames(lapply(names(out), function(nm) {
         df <- out[[nm]]
         if (identical(nm, "kobe"))
@@ -159,10 +202,8 @@ setMethod("curveSS", signature(object="list"), function(object, maxY = 1.5) {
       .groups = "drop"
     )
   names(ts)=c("year","biomass","ssb","yield")
-  
-  nyears=nrow(ts)
-  
-  ts$sp   =c(NA, ts$biomass[-1] - ts$biomass[-nyears] + ts$yield[-nyears])
+
+  ts$sp   <- .curveSSIntervalSp(ts$biomass, ts$yield, timing = timing)
   eql     =dplyr::transmute(eqlYield, yield=Tot_Catch,ssb=SSB)
   eql_spline <- .curveSSUniqueEquilCurve(eql$ssb, eql$yield)
   rfs     =dplyr::transmute(subset(eqlYield, Tot_Catch==max(Tot_Catch)), msy=Tot_Catch,bmsy=SSB)[1,]
@@ -174,14 +215,8 @@ setMethod("curveSS", signature(object="list"), function(object, maxY = 1.5) {
   prodFun <- stats::splinefun(eql_spline$ssb, eql_spline$yield, method = "natural")
   
   ts=tryIt(cbind(ts,pf=prodFun(ts$ssb)))
-  pe_den <- utils::tail(ts$ssb - ts$yield + ts$pf, -1)
-  pe_ratio <- ts$ssb[-1] / pe_den
-  pe_val <- rep(NA_real_, length(pe_ratio))
-  ok_pe <- is.finite(pe_ratio) & pe_ratio > 0
-  pe_val[ok_pe] <- log(pe_ratio[ok_pe])
-  pe2_val <- (pe_den - ts$ssb[-1]) / pe_den
-  pe2_val[!is.finite(pe2_val)] <- NA_real_
-  ts=tryIt(cbind(ts, pe = c(pe_val, NA_real_), pe2 = c(pe2_val, NA_real_)))
+  pe_bits <- .curveSSIntervalPe(ts$ssb, ts$yield, ts$pf, timing = timing)
+  ts=tryIt(cbind(ts, pe = pe_bits$pe, pe2 = pe_bits$pe2))
   
   labs =object$parameters[grep("Rec",object$parameters$Label),2]
   years=as.integer(sub(".*_(\\d{4})$", "\\1", labs))
@@ -193,8 +228,9 @@ setMethod("curveSS", signature(object="list"), function(object, maxY = 1.5) {
   vulbio  <- .curveSSVulBioSS3(object, ts$year)
   kobe    <- .curveSSKobeSS3(object, ts)
 
-  return(list(tseries=merge(ts,vBiomass),curve=eql,refpts=rfs,triangle=triangle,derived=dq,
-              vulbio=vulbio,kobe=kobe))
+  tseries <- .peTagTiming(merge(ts, vBiomass), timing)
+  .peTagTiming(list(tseries = tseries, curve = eql, refpts = rfs, triangle = triangle,
+                    derived = dq, vulbio = vulbio, kobe = kobe), timing)
   })
 
 #' Build equilibrium and production-curve inputs from SS output directory
@@ -206,17 +242,21 @@ setMethod("curveSS", signature(object="list"), function(object, maxY = 1.5) {
 #'   directories.
 #' @param maxY Multiplier used to set the upper y-limit proxy for triangle data.
 #' @param covar Logical; passed to `r4ss::SS_output`.
+#' @param timing Year label for \code{sp}, \code{pe} and \code{pe2}:
+#'   \code{"start"} (default) or \code{"end"}. See \code{\link{peIntervalSp}}.
 #'
 #' @return A list with elements `tseries`, `curve`, `refpts`, `triangle`,
 #'   `derived`, `vulbio`, and `kobe`. See the \code{list} method for details.
 #' @export
-setMethod("curveSS", signature(object = "character"), function(object, maxY = 1.5, covar = FALSE) {
+setMethod("curveSS", signature(object = "character"),
+          function(object, maxY = 1.5, covar = FALSE, timing = c("start", "end")) {
+  timing <- .peMatchTiming(timing)
   if (length(object) > 1) {
     ids <- names(object)
     if (is.null(ids) || any(ids == "")) ids <- as.character(seq_along(object))
     paths <- as.list(object)
     return(.curveSSBindMultiPaths(paths, ids, function(path, id) {
-      out <- curveSS(path, maxY = maxY, covar = covar)
+      out <- curveSS(path, maxY = maxY, covar = covar, timing = timing)
       stats::setNames(lapply(names(out), function(nm) {
         df <- out[[nm]]
         if (identical(nm, "kobe"))
@@ -227,7 +267,7 @@ setMethod("curveSS", signature(object = "character"), function(object, maxY = 1.
   }
 
   ss_rep <- r4ss::SS_output(dir = object, covar = covar, verbose = FALSE, printstats = FALSE)
-  curveSS(ss_rep, maxY = maxY)
+  curveSS(ss_rep, maxY = maxY, timing = timing)
 })
 
 .curveSSDerivedQuantsSubset <- function(dq, labels) {
@@ -714,23 +754,26 @@ setMethod("curveSS", signature(object = "character"), function(object, maxY = 1.
 #' always \code{spr0Yr(stock)} (\code{SPR0}), including in the scalar-B0 case.
 #'
 #' \code{sp}, \code{pf}, \code{pe} and \code{pe2} use the same definitions as
-#' the \code{SS_output} method, including its indexing. With \eqn{n} years:
+#' the \code{SS_output} method, including its indexing. Interval quantities
+#' are stored on year \eqn{t}, the start of the transition to \eqn{t+1}.
+#' With \eqn{n} years, year \eqn{n} is \code{NA}:
 #' \describe{
-#'   \item{\code{sp}}{\code{c(NA, biomass[-1] - biomass[-n] + yield[-n])},
-#'     i.e. \eqn{B_t - B_{t-1} + C_{t-1}} on years \eqn{2..n}, from total
-#'     biomass when \code{stock()} is finite and from SSB otherwise.}
+#'   \item{\code{sp}}{\eqn{B_{t+1} - B_t + C_t}, labelled by \code{timing}
+#'     (default start year; last year \code{NA}), from total biomass when
+#'     \code{stock()} is finite and from SSB otherwise.}
 #'   \item{\code{pf}}{Natural spline of the equilibrium \code{(ssb, yield)}
-#'     curve, evaluated at observed SSB.}
-#'   \item{\code{pe}, \code{pe2}}{\code{tail(x, -1)} drops the first element,
-#'     so both the numerator and the denominator use years \eqn{2..n}, and
-#'     year \eqn{n} is \code{NA}:
-#'     \preformatted{den <- ssb - yield + pf
-#' pe  <- c(log(ssb[-1] / tail(den, -1)), NA)
-#' pe2 <- c((tail(den, -1) - ssb[-1]) / tail(den, -1), NA)}
-#'     This is not the one-year lag
-#'     \eqn{\log(S_{t+1} / (S_t - C_t + P_t))}. The shared index keeps an
-#'     FLStock series comparable, year by year, with \code{curveSS} on
-#'     \code{SS_output}.}
+#'     curve, evaluated at observed SSB in year \eqn{t}.}
+#'   \item{\code{pe}, \code{pe2}}{The denominator uses biomass, catch and
+#'     production at \eqn{t}, and the outcome is SSB at \eqn{t+1}:
+#'     \preformatted{den <- (ssb - yield + pf)[seq_len(n - 1)]
+#' pe  <- c(log(ssb[-1] / den), NA)   # timing = "start"
+#' pe2 <- c((den - ssb[-1]) / den, NA)}
+#'     \code{pe} is
+#'     \eqn{\log(S_{t+1} / (S_t - C_t + P_t))}, the same placement as
+#'     \code{\link{pe}} with \code{location = "after"} and
+#'     \code{scale = "log"}. With \code{timing = "end"} the same values sit on
+#'     year \eqn{t+1}. Default \code{"start"} keeps an FLStock series
+#'     comparable, year by year, with \code{curveSS} on \code{SS_output}.}
 #' }
 #'
 #' @param object An \code{FLStock} time series. \code{FLBRP} does not extend
@@ -745,6 +788,8 @@ setMethod("curveSS", signature(object = "character"), function(object, maxY = 1.
 #' @param maxY Multiplier used to set the upper y-limit proxy for triangle
 #'   data. Default 1.5, as for the Stock Synthesis methods. The triangle's
 #'   \code{y} values use \code{signif(max(yield) * maxY, 1)}.
+#' @param timing Year label for \code{sp}, \code{pe} and \code{pe2}:
+#'   \code{"start"} (default) or \code{"end"}. See \code{\link{peIntervalSp}}.
 #'
 #' @return A list with elements:
 #' \describe{
@@ -754,7 +799,8 @@ setMethod("curveSS", signature(object = "character"), function(object, maxY = 1.
 #'     \code{pf}, \code{pe}, \code{pe2}, \code{b0} (dynamic virgin SSB when
 #'     available), \code{spr0} (\code{spr0Yr}), \code{SPR0} (\code{spr0Yr}),
 #'     \code{B0}, \code{recDevs} (stored recruitment residuals on the stock
-#'     or the BRP, otherwise \code{NA}).}
+#'     or the BRP, otherwise \code{NA}). Attribute \code{pe.timing} records
+#'     the year-label convention.}
 #'   \item{\code{curve}}{Equilibrium schedule along \code{fbar(brp)}, columns
 #'     \code{ssb} and \code{yield}.}
 #'   \item{\code{refpts}}{One-row data frame, \code{msy} =
@@ -780,7 +826,8 @@ setMethod("curveSS", signature(object = "character"), function(object, maxY = 1.
 #'
 #' @export
 setMethod("curveSS", signature(object = "FLStock"),
-          function(object, brp, maxY = 1.5) {
+          function(object, brp, maxY = 1.5, timing = c("start", "end")) {
+            timing <- .peMatchTiming(timing)
             if (missing(brp) || !is(brp, "FLBRP"))
               stop("curveSS(FLStock) needs an FLBRP as the second argument: ",
                    "curveSS(stock, brp).", call. = FALSE)
@@ -816,7 +863,7 @@ setMethod("curveSS", signature(object = "FLStock"),
               stringsAsFactors = FALSE)
 
             nyears <- nrow(ts)
-            ts$sp <- c(NA_real_, ts$biomass[-1] - ts$biomass[-nyears] + ts$yield[-nyears])
+            ts$sp <- .curveSSIntervalSp(ts$biomass, ts$yield, timing = timing)
 
             curve <- tryCatch(
               data.frame(
@@ -843,12 +890,11 @@ setMethod("curveSS", signature(object = "FLStock"),
               stats::splinefun(curve$ssb, curve$yield, method = "natural")(ts$ssb),
               error = function(e) rep(NA_real_, nyears))
 
-            # Same indexing as curveSS(SS_output): utils::tail(x, -1) drops
-            # year 1 of both sides; the last year of pe and pe2 is NA.
-            ts$pe <- c(with(ts, log(ssb[-1] / utils::tail(ssb - yield + pf, -1))),
-                       NA_real_)
-            ts$pe2 <- c(with(ts, (utils::tail(ssb - yield + pf, -1) - ssb[-1]) /
-                               utils::tail(ssb - yield + pf, -1)), NA_real_)
+            # Same indexing as curveSS(SS_output); timing chooses year labels.
+            pe_bits <- .curveSSIntervalPe(ts$ssb, ts$yield, ts$pf, timing = timing)
+            ts$pe <- pe_bits$pe
+            ts$pe2 <- pe_bits$pe2
+            ts <- .peTagTiming(ts, timing)
 
             ts$b0 <- .curveSSDynamicB0(object, brp, years)
             ts$spr0 <- spr_v
@@ -880,8 +926,8 @@ setMethod("curveSS", signature(object = "FLStock"),
               yield_MSY = msy,
               stringsAsFactors = FALSE)
 
-            list(tseries = ts, curve = curve, refpts = rfs,
-                 triangle = triangle, derived = derived)
+            .peTagTiming(list(tseries = ts, curve = curve, refpts = rfs,
+                              triangle = triangle, derived = derived), timing)
           })
 
 

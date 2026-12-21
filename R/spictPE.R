@@ -25,7 +25,7 @@
 #'   \item{traj}{A data.frame containing the realized production trajectory
 #'     with columns:
 #'     \itemize{
-#'       \item \code{year}: Year (end of interval)
+#'       \item \code{year}: Year of the interval (see \code{timing})
 #'       \item \code{sp}: Realized surplus production
 #'       \item \code{spHat}: Predicted surplus production
 #'       \item \code{bRel}: Starting relative biomass (B/K)
@@ -35,6 +35,11 @@
 #'       \item \code{bRsdl}: Biomass residuals (from fit$process.resid)
 #'       \item \code{fRsdl}: Fishing mortality residuals (from fit$process.resid)
 #'     }}
+#' @param timing Year label for interval quantities: \code{"start"} (default;
+#'   year \eqn{t}) or \code{"end"} (year \eqn{t+1}). SPiCT process residuals
+#'   are timed at the start of the interval; with \code{timing = "end"} the
+#'   trajectory year is shifted but residual merge still uses the start-year
+#'   times from SPiCT. This wrapper does not change the SPiCT package.
 #'
 #' @details
 #' This function performs two main calculations:
@@ -56,8 +61,19 @@
 #' The realized production is calculated from the biomass dynamics:
 #' \deqn{P_t = B_{t+1} - B_t + C_t}{P_t = B_{t+1} - B_t + C_t}
 #'
-#' where \eqn{C_t} is catch. This represents the actual surplus production
-#' observed in the data, which can be compared to the theoretical curve.
+#' where \eqn{C_t} is catch taken over the interval that starts at \eqn{t}.
+#' Biomass and catch always enter at the start of the interval;
+#' \code{timing} only chooses whether \code{year} is \eqn{t} or \eqn{t+1}
+#' (see \code{\link{peIntervalYears}}). Default \code{"start"} matches
+#' \code{\link{pe}} and \code{\link{jabbaPE}}.
+#'
+#' Catch is aligned by SPiCT catch times: each observation covers
+#' \code{[timeC, timeC + dtc)}, and catches whose interval starts in
+#' \code{[t, t+1)} are summed onto that biomass interval. Predicted catch
+#' uses \code{inp$timeCpred} the same way. SPiCT process residuals from
+#' \code{calc.process.resid()} are timed at the start of the interval
+#' (\code{inp$time} without its last point, kept where \code{time \%\% dt == 0}),
+#' so they merge on that same start year before any \code{timing} relabel.
 #'
 #' The function extracts:
 #' \itemize{
@@ -98,7 +114,7 @@
 #' \code{\link[spict]{get.par}} for extracting SPiCT parameters
 #'
 #' @export
-spictPE<-function(fit, xMax = 1.3, nX = 200) {
+spictPE<-function(fit, xMax = 1.3, nX = 200, timing = c("start", "end")) {
   # Validate inputs
   if (is.null(fit)) {
     stop("'fit' cannot be NULL")
@@ -109,6 +125,7 @@ spictPE<-function(fit, xMax = 1.3, nX = 200) {
   if (!is.numeric(nX) || length(nX) != 1 || nX <= 0 || nX != round(nX)) {
     stop("'nX' must be a positive integer")
   }
+  timing <- .peMatchTiming(timing)
   
   # Check if spict package is available
   if (!requireNamespace("spict", quietly = TRUE)) {
@@ -160,57 +177,109 @@ spictPE<-function(fit, xMax = 1.3, nX = 200) {
     stop("Insufficient biomass estimates for production calculation")
   }
   
-  # Extract catches aligned to biomass intervals
-  C=fit$inp$obsC
-  if (length(C) < length(B) - 1) {
-    #warning("Catch vector shorter than expected. Truncating to match biomass intervals.")
-    C=C[seq_len(min(length(C), length(B) - 1))]
-  } else {
-    C=C[seq_len(length(B) - 1)]
-  }
-  
-  # Extract predicted catches
-  logCpred=fit[[1]][names(fit[[1]]) == "logCpred"]
-  if (length(logCpred) == 0) {
+  # Catch intervals start at timeC. Sum every catch whose start falls in
+  # the biomass interval [t, t+1). A missing interval stays NA.
+  C <- .spictCatchOnIntervals(fit$inp$obsC, fit$inp$timeC, t)
+
+  # Predicted catch is timed by inp$timeCpred
+  cHat <- rep(NA_real_, length(B) - 1L)
+  logCpred <- try(spict::get.par("logCpred", fit, exp = FALSE), silent = TRUE)
+  if (inherits(logCpred, "try-error") || !length(logCpred)) {
     warning("Predicted catches not found in fit object. Setting to NA.")
-    cHat=rep(NA, length(B) - 1)
   } else {
-    cHat=exp(logCpred)
-    if (length(cHat) < length(B) - 1) {
-      cHat=cHat[seq_len(length(cHat))]
+    cHatRaw <- exp(as.numeric(logCpred[, "est"]))
+    timePred <- fit$inp$timeCpred
+    if (is.null(timePred) || length(timePred) != length(cHatRaw)) {
+      warning("Predicted catch times do not match logCpred. Setting to NA.")
     } else {
-      cHat=cHat[seq_len(length(B) - 1)]
+      cHat <- .spictCatchOnIntervals(cHatRaw, timePred, t)
     }
   }
-  
-  # Calculate realized production: P_t = B_{t+1} - B_t + C_t
-  P   =B[-1] - B[-length(B)] + C
-  PHat=B[-1] - B[-length(B)] + cHat
- 
-  # Create production trajectory data.frame
-  prod_traj=data.frame(
-    year = utils::tail(t, -1),          # end of interval
+
+  # Realised SP uses start-of-interval B and C; year label follows timing.
+  P    <- peIntervalSp(B, C, timing = "start", pad = FALSE)
+  PHat <- B[-1] - B[-length(B)] + cHat
+
+  prod_traj <- data.frame(
+    year = peIntervalYears(t, timing = "start"),
     sp   = P,
     spHat= PHat,
-    bRel = B[-length(B)] / K,            # starting biomass of interval, relative to K
+    bRel = B[-length(B)] / K,
     b    = B[-length(B)],
-    catch= c(C,rep(NA,max(length(cHat)-length(C),0))),
+    catch= C,
     cHat = cHat)
-  
-  # Add process residuals if available
+
+  # Merge residuals on start-year labels, then optionally relabel years.
   if (!is.null(fit$process.resid) && is.data.frame(fit$process.resid)) {
-    # Ensure process.resid has correct column names
-    if (ncol(fit$process.resid) >= 3) {
-      names(fit$process.resid)[1:3]=c("year", "bRsdl", "fRsdl")
-      # Merge with production trajectory
-      prod_traj=merge(prod_traj, fit$process.resid, by = "year", all.x = TRUE)
-    } else {
-      warning("Process residuals structure unexpected. Skipping merge.")
-    }
+    prod_traj <- .spictMergeProcessResid(prod_traj, fit$process.resid, t)
   } else {
     warning("Process residuals not found in fit object. Trajectory will not include residuals.")
   }
-  
-  # Return list with both components
-  return(list(pf = prod_fun, traj = prod_traj))
+  if (identical(timing, "end"))
+    prod_traj$year <- peIntervalYears(t, timing = "end")
+
+  prod_traj <- .peTagTiming(prod_traj, timing)
+  .peTagTiming(list(pf = prod_fun, traj = prod_traj), timing)
+}
+
+# Sum catches whose interval starts in [t[i], t[i+1]).
+.spictCatchOnIntervals <- function(value, time, t) {
+  nI <- length(t) - 1L
+  out <- rep(NA_real_, nI)
+  if (is.null(value) || is.null(time) || !length(value) || !length(time))
+    return(out)
+  n <- min(length(value), length(time))
+  value <- as.numeric(value)[seq_len(n)]
+  time <- as.numeric(time)[seq_len(n)]
+  for (i in seq_len(nI)) {
+    hit <- which(is.finite(time) & time >= t[i] & time < t[i + 1L])
+    if (length(hit) && any(is.finite(value[hit])))
+      out[i] <- sum(value[hit], na.rm = TRUE)
+  }
+  out
+}
+
+# process.resid$time is the start of the SPiCT interval.
+.spictMergeProcessResid <- function(traj, presid, t) {
+  if (ncol(presid) < 3L) {
+    warning("Process residuals structure unexpected. Skipping merge.")
+    return(traj)
+  }
+  time <- if ("time" %in% names(presid)) {
+    presid$time
+  } else if ("year" %in% names(presid)) {
+    presid$year
+  } else {
+    presid[[1L]]
+  }
+  bRsdl <- if ("B" %in% names(presid)) {
+    presid$B
+  } else if ("bRsdl" %in% names(presid)) {
+    presid$bRsdl
+  } else {
+    presid[[2L]]
+  }
+  fRsdl <- if ("F" %in% names(presid)) {
+    presid$F
+  } else if ("fRsdl" %in% names(presid)) {
+    presid$fRsdl
+  } else {
+    presid[[3L]]
+  }
+  nI <- nrow(traj)
+  b_out <- rep(NA_real_, nI)
+  f_out <- rep(NA_real_, nI)
+  time <- as.numeric(time)
+  for (i in seq_len(nI)) {
+    hit <- which(is.finite(time) & time >= t[i] & time < t[i + 1L])
+    if (length(hit)) {
+      b_out[i] <- mean(as.numeric(bRsdl)[hit], na.rm = TRUE)
+      f_out[i] <- mean(as.numeric(fRsdl)[hit], na.rm = TRUE)
+      if (!is.finite(b_out[i])) b_out[i] <- NA_real_
+      if (!is.finite(f_out[i])) f_out[i] <- NA_real_
+    }
+  }
+  traj$bRsdl <- b_out
+  traj$fRsdl <- f_out
+  traj
 }

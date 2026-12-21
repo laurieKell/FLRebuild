@@ -17,10 +17,10 @@ surplusError(object, ...)
 \value{
 A \code{data.frame} with \code{year}, \code{biomass}, \code{stock},
   \code{catch}, \code{sp}, \code{pf}, \code{bmsy}, \code{msy}, \code{x}
-  (stock/BMSY) and \code{pe} (\code{NA} in the last year).
+  and \code{pe}.
 }
 \description{
-\eqn{pe_t = \{(B_{t+1} - B_t + C_t) - P(S_t)\} / MSY}, with \eqn{B} total
+\eqn{pe_t = {(B_{t+1} - B_t + C_t) - P(S_t)} / MSY}, with \eqn{B} total
 biomass, \eqn{S} the stock on the production function (SSB for SS3) and
 \eqn{P} the equilibrium production function.
 }

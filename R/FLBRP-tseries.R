@@ -1,13 +1,16 @@
 #' @title tseries
 #' 
-#' @description Calculates the surplus production and expected yield etc for the estimates of SSB and biomass
+#' @description Calculates the surplus production and expected yield etc for the estimates of SSB and biomass.
+#' Realised surplus production uses the start-of-interval convention
+#' \eqn{SP_t = B_{t+1}-B_t+C_t} (last year \code{NA}); see
+#' \code{\link{peIntervalSp}}.
 #'
 #' @param object an \code{FLBRP} object 
 #' @param seasons a numeric with seasons
 #' 
 #' @return \code{FLQuants} object
 #'
-#' @seealso \code{\link{expand}}
+#' @seealso \code{\link{expand}}, \code{\link{peIntervalSp}}
 #'
 #' @importFrom FLCore mcf
 #' @importFrom plyr laply alply ldply
@@ -46,8 +49,11 @@ setMethod("tseries", signature(object="FLBRP"), function(object){
   
   rtn$eb =ebiomass.obs(object)
   
-  rtn$spSSB=ssb.obs(object)[,-1]-ssb.obs(object)[,-dim(ssb.obs(object))[2]]+catch.obs(object)[,-dim(ssb.obs(object))[2]]
-  rtn$spEB =ebiomass.obs(object)[,-1]-ebiomass.obs(object)[,-dim(ebiomass.obs(object))[2]]+catch.obs(object)[,-dim(ebiomass.obs(object))[2]]
+  ny=dim(ssb.obs(object))[2]
+  rtn$spSSB=ssb.obs(object)[,-1]-ssb.obs(object)[,-ny]+catch.obs(object)[,-ny]
+  dimnames(rtn$spSSB)$year=dimnames(ssb.obs(object))$year[-ny]
+  rtn$spEB =ebiomass.obs(object)[,-1]-ebiomass.obs(object)[,-ny]+catch.obs(object)[,-ny]
+  dimnames(rtn$spEB)$year=dimnames(ebiomass.obs(object))$year[-ny]
   
   rtn=mcf(as(rtn,"FLQuants"))
   

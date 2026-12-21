@@ -29,7 +29,7 @@ A list with two components:
   \item{traj}{A data.frame containing the realized production trajectory
     with columns:
     \itemize{
-      \item \code{year}: Year (end of interval)
+      \item \code{year}: Year (start of interval)
       \item \code{sp}: Realized surplus production
       \item \code{spHat}: Predicted surplus production
       \item \code{bRel}: Starting relative biomass (B/K)
@@ -66,8 +66,18 @@ where:
 The realized production is calculated from the biomass dynamics:
 \deqn{P_t = B_{t+1} - B_t + C_t}{P_t = B_{t+1} - B_t + C_t}
 
-where \eqn{C_t} is catch. This represents the actual surplus production
-observed in the data, which can be compared to the theoretical curve.
+where \eqn{C_t} is catch taken over the interval that starts at \eqn{t}.
+This represents the actual surplus production observed in the data, which
+can be compared to the theoretical curve. The trajectory is labelled with
+the start year \eqn{t}, matching \code{\link{pe}}.
+
+Catch is aligned by SPiCT catch times: each observation covers
+\code{[timeC, timeC + dtc)}, and catches whose interval starts in
+\code{[t, t+1)} are summed onto that biomass interval. Predicted catch
+uses \code{inp$timeCpred} the same way. SPiCT process residuals from
+\code{calc.process.resid()} are timed at the start of the interval
+(\code{inp$time} without its last point, kept where \code{time \%\% dt == 0}),
+so they merge on that same start year.
 
 The function extracts:
 \itemize{

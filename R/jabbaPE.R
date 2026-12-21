@@ -30,13 +30,18 @@
 #'   \item{traj}{A data.frame containing the realized production trajectory
 #'     with columns:
 #'     \itemize{
-#'       \item \code{year}: Year (end of interval)
+#'       \item \code{year}: Year of the interval (see \code{timing})
 #'       \item \code{sp}: Realized surplus production
 #'       \item \code{bRel}: Starting relative biomass (B/K)
 #'       \item \code{b}: Starting absolute biomass
 #'       \item \code{catch}: Observed catch
 #'       \item \code{pe}: Process error (log residuals from state equation)
 #'     }}
+#' @param timing Year label for interval quantities: \code{"start"} (default;
+#'   year \eqn{t} for the transition \eqn{t \to t+1}) or \code{"end"} (year
+#'   \eqn{t+1}). Classic JABBA \code{timeseries[,, "SPt"]} pads a leading zero
+#'   and stores SP on the end year; use \code{timing = "end"} when aligning
+#'   year labels with that table. This wrapper does not change JABBA itself.
 #'
 #' @details
 #' This function performs two main calculations:
@@ -60,6 +65,9 @@
 #'
 #' where \eqn{C_t} is catch. This represents the actual surplus production
 #' observed in the data, which can be compared to the theoretical curve.
+#' Biomass and catch used in \eqn{P_t} are always those at the start of the
+#' interval; \code{timing} only chooses whether \code{year} is \eqn{t} or
+#' \eqn{t+1} (see \code{\link{peIntervalYears}}).
 #'
 #' Process error is calculated as the log residual from the state equation:
 #' \deqn{\epsilon_t = \log(B_{t+1} / \mu_t)}{eps_t = log(B_{t+1} / mu_t)}
@@ -106,7 +114,8 @@
 #' \code{\link{spictPE}} for similar function for SPiCT models
 #'
 #' @export
-jabbaPE <- function(fit, xMax = 1.5, nX = 200, use = c("median", "mean"), m.default = 2) {
+jabbaPE <- function(fit, xMax = 1.5, nX = 200, use = c("median", "mean"),
+                    m.default = 2, timing = c("start", "end")) {
   # Validate inputs
   if (is.null(fit)) {
     stop("'fit' cannot be NULL")
@@ -118,6 +127,7 @@ jabbaPE <- function(fit, xMax = 1.5, nX = 200, use = c("median", "mean"), m.defa
     stop("'nX' must be a positive integer")
   }
   use <- match.arg(use)
+  timing <- .peMatchTiming(timing)
   
   # Check required JABBA structure
   if (is.null(fit$pars_posterior)) {
@@ -189,39 +199,30 @@ jabbaPE <- function(fit, xMax = 1.5, nX = 200, use = c("median", "mean"), m.defa
     sp   = Pfun
   )
   
-  # Calculate realized production trajectory: P_t = B_{t+1} - B_t + C_t
-  P <- B[-1] - B[-length(B)] + C[-length(C)]
-  
-  # Calculate process error: eps_t = log(B_{t+1} / mu_t)
-  # where mu_t = B_t + P_t - C_t
+  # Realised SP and PE use biomass/catch at the start of each interval.
+  P <- peIntervalSp(B, C, timing = "start", pad = FALSE)
+
+  # Process error: eps_t = log(B_{t+1} / mu_t), mu_t = B_t + P_hat_t - C_t
   mu <- rep(NA_real_, n - 1)
   eps <- rep(NA_real_, n - 1)
-  
+
   for (t in seq_len(n - 1)) {
     Bt <- B[t]
     Ct <- C[t]
-    
-    # Expected production
     prod <- r * Bt * (1 - (Bt / K)^m)
-    
-    # Expected next biomass
-    mu[t] <- Bt + prod - Ct
-    mu[t] <- max(mu[t], 1e-12)  # Ensure positive
-    
-    # Process error (log residual)
+    mu[t] <- max(Bt + prod - Ct, 1e-12)
     eps[t] <- log(B[t + 1] / mu[t])
   }
-  
-  # Create production trajectory data.frame
+
   prod_traj <- data.frame(
-    year  = years[-1],              # end of interval
+    year  = peIntervalYears(years, timing = timing),
     sp    = P,
-    bRel  = B[-length(B)] / K,      # starting biomass of interval, relative to K
+    bRel  = B[-length(B)] / K,
     b     = B[-length(B)],
     catch = C[-length(C)],
     pe    = eps
   )
-  
-  # Return list with both components (consistent with spictPE structure)
-  return(list(pf = prod_fun, traj = prod_traj))
+  prod_traj <- .peTagTiming(prod_traj, timing)
+
+  .peTagTiming(list(pf = prod_fun, traj = prod_traj), timing)
 }

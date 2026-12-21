@@ -36,7 +36,7 @@ A list with two components:
   \item{traj}{A data.frame containing the realized production trajectory
     with columns:
     \itemize{
-      \item \code{year}: Year (end of interval)
+      \item \code{year}: Year (start of interval)
       \item \code{sp}: Realized surplus production
       \item \code{bRel}: Starting relative biomass (B/K)
       \item \code{b}: Starting absolute biomass
@@ -72,6 +72,7 @@ The realized production is calculated from the biomass dynamics:
 
 where \eqn{C_t} is catch. This represents the actual surplus production
 observed in the data, which can be compared to the theoretical curve.
+The trajectory year is the start of the interval, \eqn{t}.
 
 Process error is calculated as the log residual from the state equation:
 \deqn{\epsilon_t = \log(B_{t+1} / \mu_t)}{eps_t = log(B_{t+1} / mu_t)}

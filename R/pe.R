@@ -137,8 +137,13 @@
 #'   equilibrium yield at observed biomass from \code{eq}) or \code{"pellat"}
 #'   (Pella–Tomlinson via \code{\link{pellatParams}}). For an \code{FLBRP}
 #'   \code{eq}, the default \code{"FLBRP"} matches \code{is(eq)[1]}.
+#' @param timing Year label for the residual: \code{"start"} (default; year
+#'   \eqn{t} for the update to \eqn{t+1}, last year \code{NA}) or
+#'   \code{"end"} (residual stored on year \eqn{t+1}, first year \code{NA}).
+#'   See \code{\link{peRelabelTiming}}.
 #'
-#' @return An \code{FLQuant} of process-error residuals by year.
+#' @return An \code{FLQuant} of process-error residuals by year, with
+#'   attribute \code{pe.timing}.
 #'
 #' @examples
 #' \dontrun{
@@ -156,21 +161,25 @@ setMethod("pe", signature(object = "FLStock", eq = "FLBRP"),
           function(object, eq, stock = FLCore::ssb,
                    location = "after",
                    scale = "log",
-                   production = "FLBRP") {
+                   production = "FLBRP",
+                   timing = c("start", "end")) {
+            timing <- .peMatchTiming(timing)
             stockFn <- stock
             ## Preserve exact historical formula for the original defaults
             if (identical(location, "after") && identical(scale, "legacy") &&
                 identical(production, "FLBRP")) {
-              return((stockFn(object) %-%
+              eta <- (stockFn(object) %-%
                         window(stockFn(object)[, -1],
                                end = dims(object)$maxyear + 1) -
                         catch(object) %+% .flbrpSp(object, eq, stock = stockFn)) %/%
-                       stockFn(object))
+                       stockFn(object)
+              return(.peTagTiming(.peShiftFlquant(eta, timing), timing))
             }
             B  <- stockFn(object)
             C  <- catch(object)
             SP <- .peSurplus(object, eq, stockFn, production)
-            .peFromDynamics(B, C, SP, location = location, scale = scale)
+            eta <- .peFromDynamics(B, C, SP, location = location, scale = scale)
+            .peTagTiming(.peShiftFlquant(eta, timing), timing)
           })
 
 #' @rdname pe
@@ -179,12 +188,29 @@ setMethod("pe", signature(object = "FLStock", eq = "FLPar"),
           function(object, eq, stock = FLCore::ssb,
                    location = "after",
                    scale = "log",
-                   production = "pellat") {
+                   production = "pellat",
+                   timing = c("start", "end")) {
+            timing <- .peMatchTiming(timing)
             if (!identical(production, "pellat"))
               stop("FLPar method requires production = 'pellat'", call. = FALSE)
             stockFn <- stock
             B  <- stockFn(object)
             C  <- catch(object)
             SP <- .ptSpAtB(B, eq)
-            .peFromDynamics(B, C, SP, location = location, scale = scale)
+            eta <- .peFromDynamics(B, C, SP, location = location, scale = scale)
+            .peTagTiming(.peShiftFlquant(eta, timing), timing)
           })
+
+#' Shift an FLQuant PE series from start- to end-of-interval years
+#' @noRd
+.peShiftFlquant <- function(eta, timing = c("start", "end")) {
+  timing <- .peMatchTiming(timing)
+  if (identical(timing, "start"))
+    return(eta)
+  ny <- dim(eta)[2L]
+  if (ny < 2L)
+    return(eta)
+  out <- eta %=% NA_real_
+  out[, seq.int(2L, ny)] <- eta[, seq_len(ny - 1L)]
+  out
+}

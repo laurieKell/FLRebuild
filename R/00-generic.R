@@ -130,7 +130,9 @@ setGeneric("processError", function(object, ...) {
 #' @param eq An \code{FLBRP}, \code{FLPar} (PT params), or \code{PellaTomlinson};
 #'   omitted for SS3 methods
 #' @param ... Additional arguments (\code{location}, \code{scale},
-#'   \code{production} (\code{"FLBRP"} or \code{"pellat"}), \code{stock})
+#'   \code{production} (\code{"FLBRP"} or \code{"pellat"}), \code{stock},
+#'   \code{timing} (\code{"start"} or \code{"end"}; see
+#'   \code{\link{peRelabelTiming}}))
 #' @export
 setGeneric("pe", function(object, eq, ...) standardGeneric("pe"))
 
@@ -386,14 +388,18 @@ setGeneric("refptsSummary", function(object, ...) standardGeneric("refptsSummary
 #'
 #' \eqn{pe_t = {(B_{t+1} - B_t + C_t) - P(S_t)} / MSY}, with \eqn{B} total
 #' biomass, \eqn{S} the stock on the production function (SSB for SS3) and
-#' \eqn{P} the equilibrium production function.
+#' \eqn{P} the equilibrium production function. Interval quantities default to
+#' the start year \eqn{t} (\code{timing = "start"}); use \code{timing = "end"}
+#' to store them on year \eqn{t+1}. See \code{\link{peIntervalSp}}.
 #'
 #' @param object An SS3 or JABBA fit, or a named list of fits.
-#' @param ... Passed to methods.
+#' @param ... Passed to methods (\code{timing}).
 #' @return A \code{data.frame} with \code{year}, \code{biomass}, \code{stock},
 #'   \code{catch}, \code{sp}, \code{pf}, \code{bmsy}, \code{msy}, \code{x}
-#'   and \code{pe}.
-#' @seealso \code{\link{refptsSummary}}, \code{\link{plotSurplusError}}
+#'   and \code{pe}. Attribute \code{pe.timing} records the year-label
+#'   convention.
+#' @seealso \code{\link{refptsSummary}}, \code{\link{plotSurplusError}},
+#'   \code{\link{peIntervalSp}}
 #' @export
 setGeneric("surplusError", function(object, ...) standardGeneric("surplusError"))
 

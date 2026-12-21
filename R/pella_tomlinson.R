@@ -3019,8 +3019,9 @@ setMethod("pe", signature(object = "FLStock", eq = "PellaTomlinson"),
           function(object, eq, stock = FLCore::ssb,
                    location = "after",
                    scale = "log",
-                   production = "pellat") {
+                   production = "pellat",
+                   timing = c("start", "end")) {
             pe(object, eq@params, stock = stock, location = location,
-               scale = scale, production = "pellat")
+               scale = scale, production = "pellat", timing = timing)
           })
 
