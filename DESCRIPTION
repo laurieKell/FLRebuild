@@ -1,8 +1,8 @@
 Package: FLRebuild
 Type: Package
 Title: Rebuilding Analysis Functions
-Version: 0.2.2
-Date: 2026-08-29
+Version: 0.2.7
+Date: 2026-12-31
 Authors@R: person("Laurence", "Kell", email = "laurie@kell.es", role = c("aut", "cre"))
 Description: Consolidated functions for fisheries stock rebuilding analysis. Contains functions from FLRebuild and rebuild packages needed for rebuilding analysis workflows.
 License: GPL (>= 2)
@@ -10,7 +10,7 @@ Encoding: UTF-8
 LazyData: true
 RoxygenNote: 7.3.3
 Imports:
-    FLCore (>= 2.6.0),
+    FLCore (>= 2.6.35),
     FLBRP (>= 2.5.0),
     FLife (>= 3.0.0),
     FLasher,
@@ -25,11 +25,9 @@ Imports:
     gsl,
     akima,
     data.table,
-    deSolve,
-    Rcpp
+    deSolve
 LinkingTo:
     TMB,
-    Rcpp,
     RcppEigen
 Suggests:
     testthat (>= 3.0.0),

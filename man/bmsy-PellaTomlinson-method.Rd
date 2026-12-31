@@ -4,10 +4,10 @@
 \alias{bmsy,PellaTomlinson-method}
 \title{Method for BMSY (PellaTomlinson)}
 \usage{
-\S4method{bmsy}{PellaTomlinson}(params)
+\S4method{bmsy}{PellaTomlinson}(x)
 }
 \arguments{
-\item{params}{PellaTomlinson object.}
+\item{x}{PellaTomlinson object.}
 }
 \value{
 Numeric value or FLQuant object.

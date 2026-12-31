@@ -4,10 +4,10 @@
 \alias{msy,numeric-method}
 \title{Method for MSY (numeric)}
 \usage{
-\S4method{msy}{numeric}(params)
+\S4method{msy}{numeric}(x)
 }
 \arguments{
-\item{params}{Numeric vector.}
+\item{x}{Numeric vector.}
 }
 \value{
 Numeric value.

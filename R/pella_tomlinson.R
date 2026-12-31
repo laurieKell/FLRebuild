@@ -520,38 +520,6 @@ param = function(params) {
   return(params)
 }
 
-#' Production Function
-#' 
-#' @description
-#' Calculates the production (yield) given biomass and model parameters.
-#' 
-#' @param biomass Numeric vector of biomass values.
-#' @param params Named numeric vector containing 'r', 'p', and 'virgin' parameters.
-#' 
-#' @return Numeric vector of production values.
-#' 
-#' @examples
-#' biomass = seq(0, 1, length.out = 101)
-#' params = c(r = 0.5, p = 0.25, virgin = 1.0)
-#' yield = production(biomass, params)
-#' 
-#' @export
-production<-function(biomass, params) {
-  r = params["r"]
-  p = params["p"]
-  virgin = params["virgin"]
-  
-  # Handle negative p values carefully
-  if (p < 0) {
-    ratio = biomass / virgin
-    if (any(ratio <= 0)) {
-      warning("Biomass must be positive for negative p values")
-      return(rep(NA, length(biomass)))
-    }
-  }
-  
-  (r / p) * biomass * (1 - (biomass / virgin)^p)}
-
 productionV2<-function(biomass, params) {
   r     =params["r"]
   p     =params["p"]
@@ -574,70 +542,6 @@ productionV2<-function(biomass, params) {
   out}
 
 
-#' Calculate Maximum Sustainable Yield (MSY)
-#' 
-#' @description
-#' Calculates the Maximum Sustainable Yield (MSY) given model parameters.
-#' 
-#' @param params Named numeric vector containing 'r', 'p', and 'virgin' parameters.
-#' 
-#' @return Numeric value of MSY.
-#' 
-#' @examples
-#' params = c(r = 0.5, p = 0.25, virgin = 1.0)
-#' msy_val = msy(params)
-#' 
-#' @export
-msy = function(params) {
-  r = params["r"]
-  p = params["p"]
-  virgin = params["virgin"]
-  # For Pella-Tomlinson: MSY = (r/p) * BMSY * (1 - (BMSY/virgin)^p)
-  bmsy = virgin * (1 / (1 + p))^(1 / p)
-  (r / p) * bmsy * (1 - (bmsy / virgin)^p)
-}
-
-#' Calculate Biomass at MSY (BMSY)
-#' 
-#' @description
-#' Calculates the Biomass at MSY (BMSY) given model parameters.
-#' 
-#' @param params Named numeric vector containing 'p' and 'virgin' parameters.
-#' 
-#' @return Numeric value of BMSY.
-#' 
-#' @examples
-#' params = c(p = 0.25, virgin = 1.0)
-#' bmsy_val = bmsy(params)
-#' 
-#' @export
-bmsy = function(params) {
-  p = params["p"]
-  virgin = params["virgin"]
-  # For Pella-Tomlinson: BMSY = virgin * (1/(1+p))^(1/p)
-  virgin * (1 / (1 + p))^(1 / p)
-}
-
-#' Calculate Fishing Mortality at MSY (FMSY)
-#' 
-#' @description
-#' Calculates the Fishing Mortality at MSY (FMSY) given model parameters.
-#' 
-#' @param params Named numeric vector containing 'r' and 'p' parameters.
-#' 
-#' @return Numeric value of FMSY.
-#' 
-#' @examples
-#' params = c(r = 0.5, p = 0.25)
-#' fmsy_val = fmsy(params)
-#' 
-#' @export
-fmsy = function(params) {
-  r = params["r"]
-  p = params["p"]
-  r / (p+1)
-}
-
 #' S4 Method Definitions for the PellaTomlinson class
 #' 
 #' @description
@@ -649,59 +553,6 @@ fmsy = function(params) {
 #' @name PellaTomlinson-methods
 #' @keywords internal
 NULL
-
-#' Generic function for production
-#' 
-#' @description
-#' Generic function for calculating production.
-#' 
-#' @param biomass Numeric vector or FLQuant object.
-#' @param params FLPar object.
-#' @param ... Additional arguments.
-#' 
-#' @return Numeric vector or FLQuant object.
-#' 
-#' @export
-setGeneric("production", function(biomass, params, ...) standardGeneric("production"))
-
-#' Generic function for MSY
-#' 
-#' @description
-#' Generic function for calculating Maximum Sustainable Yield (MSY).
-#' 
-#' @param params FLPar object.
-#' @param ... Additional arguments.
-#' 
-#' @return Numeric value or FLQuant object.
-#' 
-#' @export
-setGeneric("msy", function(params, ...) standardGeneric("msy"))
-
-#' Generic function for BMSY
-#' 
-#' @description
-#' Generic function for calculating Biomass at MSY (BMSY).
-#' 
-#' @param params FLPar object.
-#' @param ... Additional arguments.
-#' 
-#' @return Numeric value or FLQuant object.
-#' 
-#' @export
-setGeneric("bmsy", function(params, ...) standardGeneric("bmsy"))
-
-#' Generic function for FMSY
-#' 
-#' @description
-#' Generic function for calculating Fishing Mortality at MSY (FMSY).
-#' 
-#' @param params FLPar object.
-#' @param ... Additional arguments.
-#' 
-#' @return Numeric value or FLQuant object.
-#' 
-#' @export
-setGeneric("fmsy", function(params, ...) standardGeneric("fmsy"))
 
 #' Generic function for p
 #' 
@@ -715,19 +566,6 @@ setGeneric("fmsy", function(params, ...) standardGeneric("fmsy"))
 #' 
 #' @export
 setGeneric("p", function(params, ...) standardGeneric("p"))
-
-#' Generic function for r
-#' 
-#' @description
-#' Generic function for calculating the intrinsic growth rate r.
-#' 
-#' @param params FLPar object.
-#' @param ... Additional arguments.
-#' 
-#' @return FLPar object with r parameter.
-#' 
-#' @export
-setGeneric("r", function(params, ...) standardGeneric("r"))
 
 #' Generic function for param
 #' 
@@ -761,28 +599,28 @@ NULL
 #' @description
 #' Method for calculating production when parameters are provided as a numeric vector.
 #' 
-#' @param biomass Numeric vector.
+#' @param object Numeric vector.
 #' @param params Numeric vector.
 #' 
 #' @return Numeric vector.
 #' 
 #' @export
-setMethod("production", signature(biomass = "numeric", params = "numeric"), 
-          function(biomass, params) {
+setMethod("production", signature(object = "numeric"), 
+          function(object, params, ...) {
             r = params["r"]
             p = params["p"]
             virgin = params["virgin"]
             
             # Handle negative p values carefully
             if (p < 0) {
-              ratio = biomass / virgin
+              ratio = object / virgin
               if (any(ratio <= 0)) {
                 warning("Biomass must be positive for negative p values")
-                return(rep(NA, length(biomass)))
+                return(rep(NA, length(object)))
               }
             }
             
-            (r / p) * biomass * (1 - (biomass / virgin)^p)
+            (r / p) * object * (1 - (object / virgin)^p)
           })
 
 #' Method for MSY (numeric)
@@ -790,16 +628,16 @@ setMethod("production", signature(biomass = "numeric", params = "numeric"),
 #' @description
 #' Method for calculating MSY when parameters are provided as a numeric vector.
 #' 
-#' @param params Numeric vector.
+#' @param x Numeric vector.
 #' 
 #' @return Numeric value.
 #' 
 #' @export
-setMethod("msy", signature(params = "numeric"), 
-          function(params) {
-            r = params["r"]
-            p = params["p"]
-            virgin = params["virgin"]
+setMethod("msy", signature(x = "numeric"), 
+          function(x) {
+            r = x["r"]
+            p = x["p"]
+            virgin = x["virgin"]
             # For Pella-Tomlinson: MSY = (r/p) * BMSY * (1 - (BMSY/virgin)^p)
             bmsy = virgin * (1 / (1 + p))^(1 / p)
             (r / p) * bmsy * (1 - (bmsy / virgin)^p)
@@ -810,15 +648,15 @@ setMethod("msy", signature(params = "numeric"),
 #' @description
 #' Method for calculating BMSY when parameters are provided as a numeric vector.
 #' 
-#' @param params Numeric vector.
+#' @param x Numeric vector.
 #' 
 #' @return Numeric value.
 #' 
 #' @export
-setMethod("bmsy", signature(params = "numeric"), 
-          function(params) {
-            p = params["p"]
-            virgin = params["virgin"]
+setMethod("bmsy", signature(x = "numeric"), 
+          function(x) {
+            p = x["p"]
+            virgin = x["virgin"]
             # For Pella-Tomlinson: BMSY = virgin * (1/(1+p))^(1/p)
             virgin * (1 / (1 + p))^(1 / p)
           })
@@ -828,15 +666,15 @@ setMethod("bmsy", signature(params = "numeric"),
 #' @description
 #' Method for calculating FMSY when parameters are provided as a numeric vector.
 #' 
-#' @param params Numeric vector.
+#' @param x Numeric vector.
 #' 
 #' @return Numeric value.
 #' 
 #' @export
-setMethod("fmsy", signature(params = "numeric"), 
-          function(params) {
-            r = params["r"]
-            p = params["p"]
+setMethod("fmsy", signature(x = "numeric"), 
+          function(x) {
+            r = x["r"]
+            p = x["p"]
             r / p
           })
 
@@ -862,18 +700,18 @@ setMethod("p", signature(params = "numeric"),
 #' @description
 #' Method for calculating the intrinsic growth rate r when parameters are provided as a numeric vector.
 #' 
-#' @param params Numeric vector.
+#' @param m Numeric vector.
 #' 
 #' @return Numeric value of the intrinsic growth rate r.
 #' 
 #' @export
-setMethod("r", signature(params = "numeric"), 
-          function(params) {
-            msy = params["msy"]
-            bmsy = params["bmsy"]
-            virgin = params["virgin"]
+setMethod("r", signature(m = "numeric", fec = "missing"), 
+          function(m) {
+            msy = m["msy"]
+            bmsy = m["bmsy"]
+            virgin = m["virgin"]
             
-            p_val = pFn(params)
+            p_val = pFn(m)
             if (is.na(p_val)) return(NA_real_)
             
             # For the Pella-Tomlinson model, solve for r directly
@@ -923,18 +761,21 @@ NULL
 #' @description
 #' Method for calculating production when parameters are provided as an FLPar object.
 #' 
-#' @param biomass FLQuant object.
-#' @param params FLPar object.
+#' @param object FLQuant object.
+#' @param params FLPar or PellaTomlinson object.
 #' 
 #' @return FLQuant object.
 #' 
 #' @export
-setMethod("production", signature(biomass = "FLQuant", params = "FLPar"), 
-          function(biomass, params) {
+setMethod("production", signature(object = "FLQuant"), 
+          function(object, params, ...) {
+            if (is(params, "PellaTomlinson"))
+              return(.productionPT(object, params))
+
             r = params["r"]
             p = params["p"]
             virgin = params["virgin"]
-            ((r %/% p) %*% biomass) %*% (1 - exp(log(biomass %/% virgin) %*% p))
+            ((r %/% p) %*% object) %*% (1 - exp(log(object %/% virgin) %*% p))
           })
 
 #' Method for MSY (FLPar)
@@ -942,16 +783,16 @@ setMethod("production", signature(biomass = "FLQuant", params = "FLPar"),
 #' @description
 #' Method for calculating MSY when parameters are provided as an FLPar object.
 #' 
-#' @param params FLPar object.
+#' @param x FLPar object.
 #' 
 #' @return Numeric value or FLQuant object.
 #' 
 #' @export
-setMethod("msy", signature(params = "FLPar"), 
-          function(params) {
-            r = params["r"]
-            p = params["p"]
-            virgin = params["virgin"]
+setMethod("msy", signature(x = "FLPar"), 
+          function(x) {
+            r = x["r"]
+            p = x["p"]
+            virgin = x["virgin"]
             # For Pella-Tomlinson: MSY = (r/p) * BMSY * (1 - (BMSY/virgin)^p)
             bmsy = virgin %*% exp(log(1 / (1 + p)) %*% (1 / p))
             res = ((r %/% p) %*% bmsy) %*% (1 - exp(log(bmsy %/% virgin) %*% p))
@@ -970,15 +811,15 @@ setMethod("msy", signature(params = "FLPar"),
 #' @description
 #' Method for calculating BMSY when parameters are provided as an FLPar object.
 #' 
-#' @param params FLPar object.
+#' @param x FLPar object.
 #' 
 #' @return Numeric value or FLQuant object.
 #' 
 #' @export
-setMethod("bmsy", signature(params = "FLPar"), 
-          function(params) {
-            p = params["p"]
-            virgin = params["virgin"]
+setMethod("bmsy", signature(x = "FLPar"), 
+          function(x) {
+            p = x["p"]
+            virgin = x["virgin"]
             # For Pella-Tomlinson: BMSY = virgin * (1/(1+p))^(1/p)
             res = virgin %*% exp(log(1 / (1 + p)) %*% (1 / p))
             if (inherits(res, "FLPar")) {
@@ -996,15 +837,15 @@ setMethod("bmsy", signature(params = "FLPar"),
 #' @description
 #' Method for calculating FMSY when parameters are provided as an FLPar object.
 #' 
-#' @param params FLPar object.
+#' @param x FLPar object.
 #' 
 #' @return Numeric value or FLQuant object.
 #' 
 #' @export
-setMethod("fmsy", signature(params = "FLPar"), 
-          function(params) {
-            r = params["r"]
-            p = params["p"]
+setMethod("fmsy", signature(x = "FLPar"), 
+          function(x) {
+            r = x["r"]
+            p = x["p"]
             r %/% p
           })
 
@@ -1036,16 +877,16 @@ setMethod("p", signature(params = "FLPar"),
 #' @description
 #' Method for calculating the intrinsic growth rate r when parameters are provided as an FLPar object.
 #' 
-#' @param params FLPar object.
+#' @param m FLPar object.
 #' 
 #' @return FLPar object with r parameter.
 #' 
 #' @export
-setMethod("r", signature(params = "FLPar"), 
-          function(params) {
-            msy = c(params["msy"])
-            bmsy = c(params["bmsy"])
-            virgin = c(params["virgin"])
+setMethod("r", signature(m = "FLPar", fec = "missing"), 
+          function(m) {
+            msy = c(m["msy"])
+            bmsy = c(m["bmsy"])
+            virgin = c(m["virgin"])
             
             # Use pFn utility function to avoid circular dependency
             p_val = pFn(c(bmsy = bmsy, virgin = virgin))
@@ -1133,17 +974,16 @@ NULL
 #' @description
 #' Method for calculating production when the PellaTomlinson object is used.
 #' 
-#' @param biomass Missing (object's stock data is used).
-#' @param params PellaTomlinson object.
+#' @param object PellaTomlinson object; its stock data are used.
 #' 
 #' @return FLQuant object.
 #' 
 #' @export
-setMethod("production", signature(biomass = "PellaTomlinson", params = "missing"), 
-          function(biomass, params) {
+setMethod("production", signature(object = "PellaTomlinson"), 
+          function(object, ...) {
             # Use the stock data from the object
-            biomass_data = biomass@stock
-            params_obj = biomass@params
+            biomass_data = object@stock
+            params_obj = object@params
             
             # Check if we have multiple iterations
             dims = dim(params_obj)
@@ -1196,75 +1036,64 @@ setMethod("production", signature(biomass = "PellaTomlinson", params = "missing"
 
 
 
-#' Method for production (PellaTomlinson)
-#' 
-#' @description
-#' Method for calculating production when the PellaTomlinson object is used.
-#' 
-#' @param biomass FLQuant object.
-#' @param params PellaTomlinson object.
-#' 
-#' @return FLQuant object.
-#' 
-#' @export
-setMethod("production", signature(biomass = "FLQuant", params = "PellaTomlinson"), 
-          function(biomass, params) {
-            # Use the provided biomass and params from the object
-            params_obj = params@params
-            
-            # Check if we have multiple iterations
-            dims = dim(params_obj)
-            n_iter = ifelse(length(dims) > 1 && dims[2] > 1, dims[2], 1)
-            
-            if (n_iter == 1) {
-              # Single iteration - use existing logic
-              r = c(params_obj["r"])
-              p = c(params_obj["p"])
-              virgin = c(params_obj["virgin"])
-              return(((r / p) * biomass) * (1 - exp(log(biomass / virgin) * p)))
-            } else {
-              # Multiple iterations - handle each iteration properly
-              # Extract all parameters for all iterations
-              r_vals = c(params_obj["r"])
-              p_vals = c(params_obj["p"])
-              virgin_vals = c(params_obj["virgin"])
-              
-              result_list = list()
-              for (i in 1:n_iter) {
-                r_i = r_vals[i]
-                p_i = p_vals[i]
-                virgin_i = virgin_vals[i]
-                prod_i = ((r_i / p_i) * biomass) * (1 - exp(log(biomass / virgin_i) * p_i))
-                result_list[[i]] = prod_i
-              }
-              # Combine results into a single FLQuant with iterations
-              proto = result_list[[1]]
-              dims_proto = dim(proto)
-              dn_proto = dimnames(proto)
-              dims_proto[6] = length(result_list)
-              dn_proto$iter = as.character(seq_len(length(result_list)))
-              result = FLQuant(array(NA, dim = dims_proto, dimnames = dn_proto))
-              for (i in seq_along(result_list)) {
-                result[, , , , , i] = result_list[[i]]
-              }
-              return(result)
-            }
-          })
+# production along the curve of a PellaTomlinson object, by iteration
+.productionPT = function(object, params) {
+  # Use the provided object and params from the object
+  params_obj = params@params
+  
+  # Check if we have multiple iterations
+  dims = dim(params_obj)
+  n_iter = ifelse(length(dims) > 1 && dims[2] > 1, dims[2], 1)
+  
+  if (n_iter == 1) {
+    # Single iteration - use existing logic
+    r = c(params_obj["r"])
+    p = c(params_obj["p"])
+    virgin = c(params_obj["virgin"])
+    return(((r / p) * object) * (1 - exp(log(object / virgin) * p)))
+  } else {
+    # Multiple iterations - handle each iteration properly
+    # Extract all parameters for all iterations
+    r_vals = c(params_obj["r"])
+    p_vals = c(params_obj["p"])
+    virgin_vals = c(params_obj["virgin"])
+    
+    result_list = list()
+    for (i in 1:n_iter) {
+      r_i = r_vals[i]
+      p_i = p_vals[i]
+      virgin_i = virgin_vals[i]
+      prod_i = ((r_i / p_i) * object) * (1 - exp(log(object / virgin_i) * p_i))
+      result_list[[i]] = prod_i
+    }
+    # Combine results into a single FLQuant with iterations
+    proto = result_list[[1]]
+    dims_proto = dim(proto)
+    dn_proto = dimnames(proto)
+    dims_proto[6] = length(result_list)
+    dn_proto$iter = as.character(seq_len(length(result_list)))
+    result = FLQuant(array(NA, dim = dims_proto, dimnames = dn_proto))
+    for (i in seq_along(result_list)) {
+      result[, , , , , i] = result_list[[i]]
+    }
+    return(result)
+  }
+}
 
 #' Method for MSY (PellaTomlinson)
 #' 
 #' @description
 #' Method for calculating MSY when the PellaTomlinson object is used.
 #' 
-#' @param params PellaTomlinson object.
+#' @param x PellaTomlinson object.
 #' 
 #' @return Numeric value or FLQuant object.
 #' 
 #' @export
-setMethod("msy", signature(params = "PellaTomlinson"), 
-          function(params) {
+setMethod("msy", signature(x = "PellaTomlinson"), 
+          function(x) {
             # Extract parameters and estimate MSY from r, p, and virgin
-            params_obj = params@params
+            params_obj = x@params
             
             # Check if we have multiple iterations
             dims = dim(params_obj)
@@ -1306,15 +1135,15 @@ setMethod("msy", signature(params = "PellaTomlinson"),
 #' @description
 #' Method for calculating BMSY when the PellaTomlinson object is used.
 #' 
-#' @param params PellaTomlinson object.
+#' @param x PellaTomlinson object.
 #' 
 #' @return Numeric value or FLQuant object.
 #' 
 #' @export
-setMethod("bmsy", signature(params = "PellaTomlinson"), 
-          function(params) {
+setMethod("bmsy", signature(x = "PellaTomlinson"), 
+          function(x) {
             # Extract parameters and estimate BMSY from p and virgin
-            params_obj = params@params
+            params_obj = x@params
             
             # Check if we have multiple iterations
             dims = dim(params_obj)
@@ -1351,15 +1180,15 @@ setMethod("bmsy", signature(params = "PellaTomlinson"),
 #' @description
 #' Method for calculating FMSY when the PellaTomlinson object is used.
 #' 
-#' @param params PellaTomlinson object.
+#' @param x PellaTomlinson object.
 #' 
 #' @return Numeric value or FLQuant object.
 #' 
 #' @export
-setMethod("fmsy", signature(params = "PellaTomlinson"), 
-          function(params) {
+setMethod("fmsy", signature(x = "PellaTomlinson"), 
+          function(x) {
             # Extract parameters and estimate FMSY from r and p
-            params_obj = params@params
+            params_obj = x@params
             
             # Check if we have multiple iterations
             dims = dim(params_obj)
@@ -1438,14 +1267,14 @@ setMethod("p", signature(params = "PellaTomlinson"),
 #' @description
 #' Derives the intrinsic growth rate r from MSY, BMSY, and virgin biomass.
 #' 
-#' @param params PellaTomlinson object.
+#' @param m PellaTomlinson object.
 #' 
 #' @return FLPar object with r parameter.
 #' 
 #' @export
-setMethod("r", signature(params = "PellaTomlinson"), 
-          function(params) {
-            params_obj = params@params
+setMethod("r", signature(m = "PellaTomlinson", fec = "missing"), 
+          function(m) {
+            params_obj = m@params
             
             # Check if we have multiple iterations
             dims = dim(params_obj)
@@ -2021,7 +1850,8 @@ setMethod("plot", signature(x = "PellaTomlinson", y = "missing"),
 
 #' @rdname fwd
 #' @export
-setMethod("fwd", signature(object = "PellaTomlinson"),
+setMethod("fwd", signature(object = "PellaTomlinson", fishery = "missing",
+                           control = "missing"),
           function(object, F_val = NULL, catch = NULL, years = 50, initial_biomass = NULL, ...) {
             # Extract parameters
             params_obj = object@params

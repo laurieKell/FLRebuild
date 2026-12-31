@@ -15,7 +15,7 @@ setGeneric("fitFLICC", function(object, ...) standardGeneric("fitFLICC"))
 }
 
 .vonbFromStock <- function(stk) {
-  ln <- FLCore::wt2len(FLCore::stock.wt(stk), FLCore::FLPar(a=0.1, b=3))
+  ln <- FLife::wt2len(FLCore::stock.wt(stk), FLCore::FLPar(a=0.1, b=3))
   ln <- as.data.frame(ln, drop=TRUE)
   ln <- ln[is.finite(ln$data), ]
   ln$age <- as.numeric(as.character(ln$age))
@@ -81,7 +81,8 @@ setGeneric("fitFLICC", function(object, ...) standardGeneric("fitFLICC"))
 
 #' @rdname fitFLICC
 #' @param lengthData Optional length-frequency FLQuant. If NULL, the method
-#'   tries to build one via \code{icesdata::lenSamples()}.
+#'   samples one from \code{catch.n(object)} with \code{FLCore::invALK()} and
+#'   \code{FLCore::lenSamples()}, using the growth fitted to the stock.
 #' @param nLengths Number of simulated fish for \code{lenSamples()}.
 #' @param catch Total catch value used in FLICC input.
 #' @param mk Initial \code{Mk} parameters passed to FLICC.
@@ -125,9 +126,12 @@ function(object,
   pars <- rbind(pars, .lorToGis(pars))
 
   if (is.null(lengthData)) {
-    if (!requireNamespace("icesdata", quietly=TRUE))
-      stop("Provide 'lengthData' or install package 'icesdata' for lenSamples().")
-    lengthData <- icesdata::lenSamples(object, pars, nLengths)
+    ages <- as.numeric(dimnames(FLCore::catch.n(object))$age)
+    alk <- FLCore::invALK(pars, model=function(age, linf, k, t0) .vbFn(age, linf, k, t0),
+                          age=ages)
+    ctn <- FLCore::catch.n(object)
+    ctn[is.na(ctn)] <- 0
+    lengthData <- FLCore::lenSamples(ctn, alk, n=nLengths)
   }
 
   llb <- as.numeric(dimnames(lengthData)[[1]])

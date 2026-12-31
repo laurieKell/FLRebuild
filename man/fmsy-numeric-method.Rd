@@ -4,10 +4,10 @@
 \alias{fmsy,numeric-method}
 \title{Method for FMSY (numeric)}
 \usage{
-\S4method{fmsy}{numeric}(params)
+\S4method{fmsy}{numeric}(x)
 }
 \arguments{
-\item{params}{Numeric vector.}
+\item{x}{Numeric vector.}
 }
 \value{
 Numeric value.

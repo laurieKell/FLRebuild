@@ -29,7 +29,8 @@ fitFLICC(object, ...)
 \item{...}{Additional method arguments.}
 
 \item{lengthData}{Optional length-frequency FLQuant. If NULL, the method
-tries to build one via \code{icesdata::lenSamples()}.}
+samples one from \code{catch.n(object)} with \code{FLCore::invALK()} and
+\code{FLCore::lenSamples()}, using the growth fitted to the stock.}
 
 \item{nLengths}{Number of simulated fish for \code{lenSamples()}.}
 

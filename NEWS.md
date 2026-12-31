@@ -1,3 +1,15 @@
+# FLRebuild 0.2.7
+
+## FLCore functions used in place of local copies
+
+* `ebiomass()` calls `FLCore::exb()`. For `FLBRP` the result is rescaled so that selectivity peaks at 1, as for `FLStock`; it is now also defined at F = 0.
+* `seasonalise()` uses `FLCore::adjust()`. Stocks with no discards previously returned seasonal catches summing to four times the annual catch.
+* `ssmvln()` and `kobeProbsMVLN()` use `FLCore::cor2cov()`.
+* `production()`, `msy()`, `bmsy()`, `fmsy()`, `r()` and `fwd()` are methods on the FLCore generics, so loading FLRebuild no longer hides FLCore's methods. Calls that name the first argument need `object=` (`production`), `x=` (`msy`, `bmsy`, `fmsy`) or `m=` (`r`) in place of `biomass=` or `params=`.
+* `r()` for a numeric vector uses its own argument to find the shape parameter.
+* `fitFLICC()` samples lengths with `FLCore::invALK()` and `FLCore::lenSamples()`, and no longer needs icesdata. `wt2len()` is called from FLife, where it is defined.
+* Removed unused `sp()` and `loglAR1()`.
+
 # FLRebuild 0.2.6
 
 ## Changes in behaviour

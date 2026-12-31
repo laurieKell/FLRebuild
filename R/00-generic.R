@@ -137,23 +137,6 @@ setGeneric("processError", function(object, ...) {
 setGeneric("pe", function(object, eq, ...) standardGeneric("pe"))
 
 # =============================================================================
-# Forward Projection Generic Function
-# =============================================================================
-
-#' Forward project a population model
-#'
-#' @description Forward projects a population model (e.g., PellaTomlinson) over time.
-#'
-#' @param object A population model object (e.g., PellaTomlinson).
-#' @param ... Additional arguments (F_val, catch, years, initial_biomass, etc.)
-#'
-#' @return Projected population trajectory.
-#' @export
-setGeneric("fwd", function(object, ...) {
-  standardGeneric("fwd")
-})
-
-# =============================================================================
 # Analysis Results Generic Function
 # =============================================================================
 

@@ -16,14 +16,6 @@ aopt <- function(object) {
 }
 
 
-## Process Error #############################################
-sp<-function(stk,eq,stock=FLCore::ssb){
-  
-  fbar(eq)=FLQuant(seq(0,1,length.out=201))*computeRefpts(eq)["crash","harvest"]
-  dat=with(model.frame(FLQuants(eq,"stock"=function(x) stock(x),"catch"=function(x) catch(x)),drop=T), 
-           approx(stock,catch,xout=c(ssb(stk))),dimnames=dimnames(stock(stk)))
-  FLQuant(dat$y,dimnames=dimnames(stock(stk)))}
-
 ## pe() methods (after/before/productivity × eql/pellat) live in R/pe.R
 
 ## calculates process error 

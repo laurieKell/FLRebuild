@@ -4,10 +4,10 @@
 \alias{bmsy,FLPar-method}
 \title{Method for BMSY (FLPar)}
 \usage{
-\S4method{bmsy}{FLPar}(params)
+\S4method{bmsy}{FLPar}(x)
 }
 \arguments{
-\item{params}{FLPar object.}
+\item{x}{FLPar object.}
 }
 \value{
 Numeric value or FLQuant object.

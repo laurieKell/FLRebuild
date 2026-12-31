@@ -28,7 +28,7 @@
 # This file is a modified version of ss-MVLN.R, moved from FLCandy to
 # FLRebuild on 2026-09-17. Modifications on that date:
 #   - roxygen2 documentation and NAMESPACE exports added
-#   - cor2cov() supplied, having previously been an undeclared dependency
+#   - cor2cov() called from FLCore, having previously been an undeclared dependency
 #   - shape and finiteness guards added, which stop or warn but do not alter
 #     any returned value
 #   - kobe_probs_mvln() retained as a deprecated alias of kobeProbsMVLN()
@@ -43,30 +43,6 @@
 # provided all copyright notices are kept intact and the modification is
 # declared, as above.
 # ---------------------------------------------------------------------------
-
-#' Convert a correlation matrix to a covariance matrix
-#'
-#' Supplied here because the original \code{ss-MVLN.R} called \code{cor2cov()}
-#' without declaring where it came from, so the file could not be sourced
-#' standalone.
-#'
-#' @param cor A correlation matrix.
-#' @param var A vector of variances, one per row of \code{cor}. Note the
-#'   argument is variances, not standard deviations; the callers in this file
-#'   pass \code{hat$cv}, which despite its name holds \eqn{\log(1 + CV^2)}.
-#' @return A covariance matrix with the dimnames of \code{cor}.
-#' @keywords internal
-#' @noRd
-cor2cov <- function(cor, var) {
-
-  if (length(var) != nrow(cor))
-    stop("length(var) must equal nrow(cor)")
-
-  sd  <- sqrt(var)
-  out <- outer(sd, sd) * cor
-  dimnames(out) <- dimnames(cor)
-  out
-}
 
 #' Extract point estimates and log-scale variances from derived_quants
 #'
@@ -276,9 +252,9 @@ ssmvln <- function(covar, hat, mc = 5000, new = !FALSE, method = "svd") {
   cor <- cor[hat$label, hat$label]
 
   if (new)
-    cvr <- cor2cov(cor, hat$cv)
+    cvr <- FLCore::cor2cov(cor, hat$cv)
   else
-    cvr <- cor2cov(cor, hat$std^2)
+    cvr <- FLCore::cor2cov(cor, hat$std^2)
 
   nBad <- sum(!is.finite(cvr))
   if (nBad > 0)
@@ -447,9 +423,9 @@ kobeProbsMVLN <- function(ss_out, year = NULL, new = FALSE) {
   corMat <- corMat[hatDt$label, hatDt$label]
 
   if (new)
-    cvr <- cor2cov(corMat, hatDt$cv)
+    cvr <- FLCore::cor2cov(corMat, hatDt$cv)
   else
-    cvr <- cor2cov(corMat, hatDt$std^2)
+    cvr <- FLCore::cor2cov(corMat, hatDt$std^2)
 
   cvr[!is.finite(cvr)] <- 0
 
