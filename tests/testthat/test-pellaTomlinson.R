@@ -98,3 +98,15 @@ test_that("production method works with PellaTomlinson", {
   # Should have same dimensions as biomass
   expect_equal(dim(prod), dim(biomass))
 })
+
+test_that("fmsy equals msy / bmsy", {
+  for (p in c(-0.4, 0.25, 1, 2)) {
+    x <- c(r = 0.3, p = p, virgin = 1000)
+    expect_equal(unname(fmsy(x)), unname(msy(x) / bmsy(x)))
+    expect_equal(c(fmsy(FLPar(x))), unname(0.3 / (p + 1)))
+    expect_equal(c(fmsy(PellaTomlinson(FLPar(x)))), unname(0.3 / (p + 1)))
+  }
+  pt <- PellaTomlinson(FLPar(bmsy = c(400, 500), virgin = c(1000, 1000), msy = c(50, 60)))
+  if (dim(pt@params)[2] == 2)
+    expect_equal(c(fmsy(pt)), c(50 / 400, 60 / 500), tolerance = 1e-4)
+})

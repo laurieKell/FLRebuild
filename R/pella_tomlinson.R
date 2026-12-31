@@ -675,7 +675,8 @@ setMethod("fmsy", signature(x = "numeric"),
           function(x) {
             r = x["r"]
             p = x["p"]
-            r / p
+            # For Pella-Tomlinson: FMSY = MSY / BMSY = r / (p + 1)
+            r / (p + 1)
           })
 
 #' Method for p (numeric)
@@ -846,7 +847,8 @@ setMethod("fmsy", signature(x = "FLPar"),
           function(x) {
             r = x["r"]
             p = x["p"]
-            r %/% p
+            # For Pella-Tomlinson: FMSY = MSY / BMSY = r / (p + 1)
+            r %/% (p + 1)
           })
 
 #' Method for p (FLPar)
@@ -1198,7 +1200,7 @@ setMethod("fmsy", signature(x = "PellaTomlinson"),
               # Single iteration - return as FLPar for consistency
               r = c(params_obj["r"])
               p = c(params_obj["p"])
-              fmsy_val = r / p
+              fmsy_val = r / (p + 1)
               return(FLPar(fmsy = fmsy_val))
             } else {
               # Multiple iterations - return multi-iteration results
@@ -1210,7 +1212,7 @@ setMethod("fmsy", signature(x = "PellaTomlinson"),
               for (i in 1:n_iter) {
                 r_i = r_vals[i]
                 p_i = p_vals[i]
-                fmsy_vals[i] = r_i / p_i
+                fmsy_vals[i] = r_i / (p_i + 1)
               }
               
               # Return as FLPar with iterations

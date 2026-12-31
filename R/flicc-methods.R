@@ -4,7 +4,7 @@
 #' \code{FLicc::fiticc()}.
 #'
 #' @param object Stock object.
-#' @param ... Additional method arguments.
+#' @param ... Passed to \code{FLicc::fiticc()}, e.g. \code{years}, \code{settings}.
 #'
 #' @return A list with estimated parameters, model input and fit output.
 #' @export
@@ -14,8 +14,8 @@ setGeneric("fitFLICC", function(object, ...) standardGeneric("fitFLICC"))
   linf * (1 - exp(-k * (age - t0)))
 }
 
-.vonbFromStock <- function(stk) {
-  ln <- FLife::wt2len(FLCore::stock.wt(stk), FLCore::FLPar(a=0.1, b=3))
+.vonbFromStock <- function(stk, lw=FLCore::FLPar(a=1e-5, b=3)) {
+  ln <- FLife::wt2len(FLCore::stock.wt(stk), lw)
   ln <- as.data.frame(ln, drop=TRUE)
   ln <- ln[is.finite(ln$data), ]
   ln$age <- as.numeric(as.character(ln$age))
@@ -84,40 +84,32 @@ setGeneric("fitFLICC", function(object, ...) standardGeneric("fitFLICC"))
 #'   samples one from \code{catch.n(object)} with \code{FLCore::invALK()} and
 #'   \code{FLCore::lenSamples()}, using the growth fitted to the stock.
 #' @param nLengths Number of simulated fish for \code{lenSamples()}.
-#' @param catch Total catch value used in FLICC input.
-#' @param mk Initial \code{Mk} parameters passed to FLICC.
+#' @param catch Catch by gear, passed to \code{FLicc::fiticc()}. The default is
+#'   1, as there is one gear.
+#' @param mk M/k at the reference length. Only the first value is used.
 #' @param selFun Selectivity function name.
-#' @param refLength Reference length passed to FLICC.
-#' @param compile Logical passed to \code{FLicc::fiticc()}.
+#' @param refLength Reference length for M. If NULL, length at 50\% maturity.
+#' @param mModel Natural mortality at length, see \code{FLicc::stocklen()}.
+#' @param lw Length-weight parameters \code{a} and \code{b}, used to turn
+#'   \code{stock.wt(object)} into lengths. The default is for kg and cm.
 #' @param modelName Label for the FLICC model.
 #' @exportMethod fitFLICC
 setMethod("fitFLICC", signature(object="FLStock"),
 function(object,
          lengthData=NULL,
          nLengths=100,
-         catch=12000,
-         mk=c(2, 0.01),
+         catch=1,
+         mk=2,
          selFun="logistic",
-         refLength=5,
-         compile=TRUE,
+         refLength=NULL,
+         mModel="inverse",
+         lw=FLCore::FLPar(a=1e-5, b=3),
          modelName="Base: Mk ~ Length-inverse",
          ...) {
-  dots <- list(...)
-  if (is.null(lengthData) && !is.null(dots$length_data))
-    lengthData <- dots$length_data
-  if (!is.null(dots$n_lengths))
-    nLengths <- dots$n_lengths
-  if (!is.null(dots$sel_fun))
-    selFun <- dots$sel_fun
-  if (!is.null(dots$ref_length))
-    refLength <- dots$ref_length
-  if (!is.null(dots$model_name))
-    modelName <- dots$model_name
-
   if (!requireNamespace("FLicc", quietly=TRUE))
     stop("Package 'FLicc' is required for fitFLICC().")
 
-  vb <- .vonbFromStock(object)
+  vb <- .vonbFromStock(object, lw)
   mat50 <- mean(.mat50FromStock(object), na.rm=TRUE)
   lor <- .lorFromStock(object)
   wl <- .wlFromStock(object, linf=vb[["linf"]], k=vb[["k"]], t0=vb[["t0"]])
@@ -134,28 +126,16 @@ function(object,
     lengthData <- FLCore::lenSamples(ctn, alk, n=nLengths)
   }
 
-  llb <- as.numeric(dimnames(lengthData)[[1]])
+  lfd <- FLCore::FLQuants(gear1=lengthData)
   l50 <- .vbFn(age=mat50, linf=vb[["linf"]], k=vb[["k"]], t0=vb[["t0"]])
+  lhpar <- FLCore::FLPar(c(linf=vb[["linf"]], k=vb[["k"]], Mk=mk[1], L50=l50, wl))
+  stklen <- FLicc::stocklen(lfd, lhpar, m_model=mModel, reflen=refLength)
 
-  dl <- list(
-    model_name=modelName,
-    LLB=llb,
-    fq=list(swt=lengthData[, 1]),
-    Linf=c(as.numeric(pars["linf"]), 0.01),
-    sel_fun=selFun,
-    Catch=c(catch),
-    gear_names="gear1",
-    Mk=mk,
-    ref_length=refLength,
-    a=c(unname(wl["a"])),
-    b=c(unname(wl["b"])),
-    L50=c(l50),
-    GL=c(l50 * 0.9)
-  )
+  fit <- FLicc::fiticc(lfd, stklen, sel_fun=selFun, catch_by_gear=catch, ...)
 
-  fit <- FLicc::fiticc(dl, compile=compile)
-
-  list(parameters=pars, input=dl, fit=fit)
+  list(parameters=pars,
+       input=list(model_name=modelName, lfd=lfd, stklen=stklen),
+       fit=fit)
 })
 
 #' @rdname fitFLICC

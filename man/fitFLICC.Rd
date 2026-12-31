@@ -12,11 +12,12 @@ fitFLICC(object, ...)
   object,
   lengthData = NULL,
   nLengths = 100,
-  catch = 12000,
-  mk = c(2, 0.01),
+  catch = 1,
+  mk = 2,
   selFun = "logistic",
-  refLength = 5,
-  compile = TRUE,
+  refLength = NULL,
+  mModel = "inverse",
+  lw = FLCore::FLPar(a = 1e-05, b = 3),
   modelName = "Base: Mk ~ Length-inverse",
   ...
 )
@@ -26,7 +27,7 @@ fitFLICC(object, ...)
 \arguments{
 \item{object}{Stock object.}
 
-\item{...}{Additional method arguments.}
+\item{...}{Passed to \code{FLicc::fiticc()}, e.g. \code{years}, \code{settings}.}
 
 \item{lengthData}{Optional length-frequency FLQuant. If NULL, the method
 samples one from \code{catch.n(object)} with \code{FLCore::invALK()} and
@@ -34,15 +35,19 @@ samples one from \code{catch.n(object)} with \code{FLCore::invALK()} and
 
 \item{nLengths}{Number of simulated fish for \code{lenSamples()}.}
 
-\item{catch}{Total catch value used in FLICC input.}
+\item{catch}{Catch by gear, passed to \code{FLicc::fiticc()}. The default is
+1, as there is one gear.}
 
-\item{mk}{Initial \code{Mk} parameters passed to FLICC.}
+\item{mk}{M/k at the reference length. Only the first value is used.}
 
 \item{selFun}{Selectivity function name.}
 
-\item{refLength}{Reference length passed to FLICC.}
+\item{refLength}{Reference length for M. If NULL, length at 50\% maturity.}
 
-\item{compile}{Logical passed to \code{FLicc::fiticc()}.}
+\item{mModel}{Natural mortality at length, see \code{FLicc::stocklen()}.}
+
+\item{lw}{Length-weight parameters \code{a} and \code{b}, used to turn
+\code{stock.wt(object)} into lengths. The default is for kg and cm.}
 
 \item{modelName}{Label for the FLICC model.}
 }

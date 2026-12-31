@@ -1,3 +1,11 @@
+# FLRebuild 0.2.8
+
+## Bug fixes
+
+* `fmsy()` returned `r / p`. It now returns `r / (p + 1)`, which equals MSY / BMSY, for numeric, `FLPar` and `PellaTomlinson` objects. The FMSY printed and plotted for `PellaTomlinson` objects changes accordingly; it was too high by a factor of `(p + 1) / p`.
+* `fitFLICC()` works with FLicc 1.0.13, building its inputs with `FLicc::stocklen()`. Arguments in `...` go to `FLicc::fiticc()`. `compile` and the older names in `...` (`length_data`, `n_lengths`, `sel_fun`, `ref_length`, `model_name`) are removed, `refLength` defaults to length at 50% maturity, `catch` to 1, and only the first value of `mk` is used.
+* `fitFLICC()` converts weight to length with `a = 1e-5` (kg and cm) in place of `a = 0.1`, which gave lengths of 2 or 3 cm. Use `lw` to change it.
+
 # FLRebuild 0.2.7
 
 ## FLCore functions used in place of local copies
